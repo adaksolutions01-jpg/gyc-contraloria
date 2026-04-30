@@ -1,0 +1,515 @@
+{% extends "base.html" %}
+{% block title %}Expediente de Asesor — Gestión y Control{% endblock %}
+{% block page_title %}Expediente de Auditoría Continua{% endblock %}
+{% block page_subtitle %}Seguimiento, control y sanciones de asesores — CNBV / CUCB 2024{% endblock %}
+
+{% block content %}
+<div class="flex gap-6" style="align-items:flex-start">
+
+  <!-- ── Left: Selector de asesor ──────────────────────────────────── -->
+  <div class="w-72 flex-shrink-0 sticky top-0">
+    <div class="card">
+      <p class="label mb-3">Asesores registrados</p>
+      <div id="advisor-list" class="space-y-3">
+        <div class="flex justify-center py-8 text-gray-300">
+          <svg class="animate-spin w-6 h-6" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"/>
+          </svg>
+        </div>
+      </div>
+    </div>
+
+    <!-- Leyenda de riesgo -->
+    <div class="card mt-4">
+      <p class="label mb-3">Escala de riesgo</p>
+      <div class="space-y-2">
+        <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-emerald-500 flex-shrink-0"></span><span class="text-xs text-gray-600">0 – 25 · Riesgo Bajo</span></div>
+        <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-amber-400 flex-shrink-0"></span><span class="text-xs text-gray-600">26 – 50 · Riesgo Moderado</span></div>
+        <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-orange-500 flex-shrink-0"></span><span class="text-xs text-gray-600">51 – 75 · Riesgo Alto</span></div>
+        <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-red-500 flex-shrink-0"></span><span class="text-xs text-gray-600">76 – 100 · Riesgo Crítico</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Right: Expediente ─────────────────────────────────────────── -->
+  <div class="flex-1 min-w-0">
+
+    <!-- Estado vacío -->
+    <div id="empty-state" class="card flex flex-col items-center justify-center py-24 text-center">
+      <svg class="w-14 h-14 text-gray-200 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+      </svg>
+      <p class="text-gray-400 font-medium">Selecciona un asesor para ver su expediente</p>
+      <p class="text-gray-300 text-xs mt-1">Los expedientes incluyen scoring, operaciones, infracciones y dictamen de auditoría</p>
+    </div>
+
+    <!-- Contenido del expediente -->
+    <div id="expediente-panel" class="hidden space-y-6">
+
+      <!-- 1. Encabezado del asesor -->
+      <div class="card">
+        <div class="flex items-start justify-between flex-wrap gap-4">
+          <div>
+            <div class="flex items-center gap-3 mb-1 flex-wrap">
+              <h2 id="adv-name" class="text-xl font-bold text-gray-900"></h2>
+              <span id="adv-resultado-badge"></span>
+            </div>
+            <div class="flex items-center gap-3 text-sm text-gray-500 flex-wrap">
+              <span id="adv-license" class="font-mono"></span>
+              <span class="text-gray-300">·</span>
+              <span id="adv-category"></span>
+              <span class="text-gray-300">·</span>
+              <span id="adv-exp"></span>
+            </div>
+          </div>
+          <div class="text-right">
+            <p class="text-xs text-gray-400 uppercase tracking-wider">Período auditado</p>
+            <p id="adv-period" class="text-sm font-semibold text-gray-700 mt-0.5"></p>
+            <p class="text-xs text-gray-400 mt-1">Contraloría Interna IA · CNBV</p>
+          </div>
+        </div>
+        <div class="mt-5 pt-5 border-t border-gray-100 grid grid-cols-4 gap-4">
+          <div>
+            <p class="text-xs text-gray-400 uppercase tracking-wider mb-1">Clientes administrados</p>
+            <p id="adv-clients" class="text-2xl font-black text-gray-900"></p>
+          </div>
+          <div>
+            <p class="text-xs text-gray-400 uppercase tracking-wider mb-1">Portafolio AUM</p>
+            <p id="adv-portfolio" class="text-2xl font-black text-gray-900"></p>
+          </div>
+          <div>
+            <p class="text-xs text-gray-400 uppercase tracking-wider mb-1">Infracciones activas</p>
+            <p id="adv-inf-count" class="text-2xl font-black"></p>
+          </div>
+          <div>
+            <p class="text-xs text-gray-400 uppercase tracking-wider mb-1">% Idoneidad Art. 176</p>
+            <p id="adv-idon-pct" class="text-2xl font-black"></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Gauge + Categorías -->
+      <div class="grid grid-cols-5 gap-6">
+
+        <!-- Gauge -->
+        <div class="col-span-2 card flex flex-col items-center justify-center py-4">
+          <p class="label mb-3 text-center">Riesgo Regulatorio Integral</p>
+          <div class="relative w-full flex justify-center">
+            <canvas id="gauge-canvas" width="220" height="120"></canvas>
+            <div class="absolute inset-0 flex flex-col items-center justify-end pb-2">
+              <p id="gauge-score" class="text-4xl font-black leading-none"></p>
+              <p id="gauge-level" class="text-xs font-bold mt-1 uppercase tracking-wide"></p>
+            </div>
+          </div>
+          <p class="text-xs text-gray-400 mt-3">Escala ponderada 0 – 100</p>
+          <div id="gauge-dictamen" class="mt-3 w-full"></div>
+        </div>
+
+        <!-- Barras por categoría -->
+        <div class="col-span-3 card">
+          <p class="label mb-4">Calificación por Categoría de Riesgo</p>
+          <div id="category-bars" class="space-y-4"></div>
+        </div>
+      </div>
+
+      <!-- 3. Tabla de operaciones -->
+      <div class="card">
+        <p class="label mb-4">Operaciones Auditadas</p>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm">
+            <thead>
+              <tr class="border-b border-gray-100 text-left">
+                <th class="pb-2 pr-4 text-xs font-semibold text-gray-400 uppercase tracking-wider">Folio</th>
+                <th class="pb-2 pr-4 text-xs font-semibold text-gray-400 uppercase tracking-wider">Fecha</th>
+                <th class="pb-2 pr-4 text-xs font-semibold text-gray-400 uppercase tracking-wider">Cliente</th>
+                <th class="pb-2 pr-4 text-xs font-semibold text-gray-400 uppercase tracking-wider">Instrumento</th>
+                <th class="pb-2 pr-4 text-xs font-semibold text-gray-400 uppercase tracking-wider text-right">Monto</th>
+                <th class="pb-2 pr-4 text-xs font-semibold text-gray-400 uppercase tracking-wider text-center">Resultado</th>
+                <th class="pb-2 text-xs font-semibold text-gray-400 uppercase tracking-wider text-center">Inf.</th>
+              </tr>
+            </thead>
+            <tbody id="ops-tbody" class="divide-y divide-gray-50"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 4. Idoneidad: Perfil vs Posición de Clientes -->
+      <div class="card">
+        <div class="flex items-center justify-between mb-4">
+          <p class="label">Idoneidad — Perfil vs Posición de Clientes</p>
+          <span class="text-xs font-mono text-brand-700 bg-brand-50 px-2 py-1 rounded">Art. 176 CUCB</span>
+        </div>
+        <div id="idon-summary" class="grid grid-cols-3 gap-3 mb-4"></div>
+        <div id="idon-casos" class="space-y-2"></div>
+      </div>
+
+      <!-- 5. Infracciones -->
+      <div class="card">
+        <p class="label mb-4">Infracciones Detectadas</p>
+        <div id="infractions-list" class="space-y-3"></div>
+      </div>
+
+      <!-- 5. Sanciones previas (condicional) -->
+      <div id="sanctions-section" class="hidden card border-l-4 border-red-500">
+        <p class="label text-red-600 mb-3">Sanciones Previas Registradas</p>
+        <div id="sanctions-list" class="space-y-3"></div>
+      </div>
+
+      <!-- 6. Dictamen final -->
+      <div id="dictamen-card" class="card border-l-4 border-gray-200">
+        <div class="flex items-start justify-between mb-6 flex-wrap gap-3">
+          <div>
+            <p class="label mb-2">Dictamen Final de Auditoría</p>
+            <div class="flex items-center gap-3 flex-wrap">
+              <span id="dict-resultado-badge"></span>
+              <span id="dict-score-badge" class="px-3 py-1 rounded-full text-sm font-bold"></span>
+            </div>
+          </div>
+          <div class="text-right text-xs text-gray-400">
+            <p id="dict-fecha"></p>
+            <p class="mt-0.5">Contraloría Interna IA</p>
+          </div>
+        </div>
+
+        <div class="space-y-5">
+          <div class="p-4 rounded-lg bg-gray-50">
+            <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Evaluación de Estrategia</p>
+            <p id="dict-strategy" class="text-sm text-gray-700 leading-relaxed"></p>
+          </div>
+          <div class="p-4 rounded-lg bg-gray-50">
+            <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Observaciones</p>
+            <p id="dict-observations" class="text-sm text-gray-700 leading-relaxed"></p>
+          </div>
+          <div class="p-4 rounded-lg bg-gray-50">
+            <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Recomendaciones</p>
+            <ol id="dict-recommendations" class="text-sm text-gray-700 space-y-1.5 list-decimal list-inside"></ol>
+          </div>
+          <div id="dict-sanctions-block"></div>
+        </div>
+      </div>
+
+    </div><!-- /expediente-panel -->
+  </div><!-- /right -->
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let gaugeChart = null;
+
+// ── Color helpers ───────────────────────────────────────────────────────
+function scoreStyle(s) {
+  if (s <= 25)  return { hex: '#10b981', dark: '#065f46', label: 'Riesgo Bajo' };
+  if (s <= 50)  return { hex: '#f59e0b', dark: '#92400e', label: 'Riesgo Moderado' };
+  if (s <= 75)  return { hex: '#f97316', dark: '#7c2d12', label: 'Riesgo Alto' };
+  return               { hex: '#ef4444', dark: '#7f1d1d', label: 'Riesgo Crítico' };
+}
+
+function badgeResultado(r) {
+  const m = {
+    APROBADO:  'bg-emerald-100 text-emerald-800',
+    OBSERVADO: 'bg-amber-100 text-amber-800',
+    SANCIONADO:'bg-red-100 text-red-800',
+    SUSPENDIDO:'bg-red-800 text-white',
+  };
+  return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${m[r]||'bg-gray-100 text-gray-700'}">${r}</span>`;
+}
+
+function badgeStatus(s) {
+  const m = {
+    SOLVENTADA: 'bg-emerald-100 text-emerald-800',
+    EN_PROCESO: 'bg-amber-100 text-amber-800',
+    PENDIENTE:  'bg-red-100 text-red-800',
+    FIRME:      'bg-red-600 text-white',
+  };
+  return `<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold ${m[s]||'bg-gray-100 text-gray-700'}">${s.replace('_',' ')}</span>`;
+}
+
+function badgeSev(s) {
+  const m = { grave:'badge-critica', moderada:'badge-alta', leve:'badge-baja' };
+  return `<span class="${m[s]||'badge-media'}">${s.toUpperCase()}</span>`;
+}
+
+function badgeOp(r) {
+  if (r === 'CUMPLE')      return '<span class="badge-cumple">CUMPLE</span>';
+  if (r === 'NO_CUMPLE')   return '<span class="badge-nocumple">NO CUMPLE</span>';
+  return '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">ADVERTENCIA</span>';
+}
+
+const CAT_ICONS = {
+  idoneidad:     'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z',
+  documentacion: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z',
+  concentracion: 'M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z',
+  operacional:   'M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4',
+  conducta:      'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z',
+};
+
+// ── Gauge ───────────────────────────────────────────────────────────────
+function drawGauge(score) {
+  const ctx = document.getElementById('gauge-canvas').getContext('2d');
+  const c = scoreStyle(score);
+  if (gaugeChart) { gaugeChart.destroy(); gaugeChart = null; }
+  gaugeChart = new Chart(ctx, {
+    type: 'doughnut',
+    data: { datasets: [{ data: [score, 100 - score], backgroundColor: [c.hex, '#f3f4f6'], borderWidth: 0 }] },
+    options: {
+      circumference: 180, rotation: -90, cutout: '72%',
+      plugins: { legend: { display: false }, tooltip: { enabled: false } },
+      animation: { duration: 900 },
+    },
+  });
+  const scoreEl = document.getElementById('gauge-score');
+  const levelEl = document.getElementById('gauge-level');
+  scoreEl.textContent = score;
+  scoreEl.style.color = c.hex;
+  levelEl.textContent = c.label;
+  levelEl.style.color  = c.dark;
+}
+
+// ── Advisor list ────────────────────────────────────────────────────────
+async function loadList() {
+  const advisors = await fetch('/api/advisor/list').then(r => r.json());
+  const el = document.getElementById('advisor-list');
+  el.innerHTML = advisors.map(a => {
+    const c = scoreStyle(a.score_final);
+    return `
+      <div onclick="pick('${a.advisor_id}')" id="ac-${a.advisor_id}"
+           class="acard cursor-pointer p-3 rounded-xl border-2 border-gray-100 hover:border-brand-700 hover:bg-brand-50 transition-all">
+        <div class="flex items-start justify-between gap-2 mb-1.5">
+          <div class="min-w-0">
+            <p class="font-semibold text-gray-900 text-sm leading-tight truncate">${a.name}</p>
+            <p class="text-xs text-gray-400 font-mono mt-0.5">${a.license}</p>
+          </div>
+          ${badgeResultado(a.resultado)}
+        </div>
+        <div class="flex items-center gap-2 mt-2">
+          <div class="flex-1 bg-gray-100 rounded-full h-1.5">
+            <div class="h-1.5 rounded-full" style="width:${a.score_final}%;background:${c.hex}"></div>
+          </div>
+          <span class="text-xs font-black" style="color:${c.hex}">${a.score_final}</span>
+        </div>
+        <p class="text-xs text-gray-400 mt-1.5">${a.total_clients} clientes · ${fmtMXN(a.portfolio_value_mxn)}</p>
+      </div>`;
+  }).join('');
+  if (advisors.length) pick(advisors[0].advisor_id);
+}
+
+// ── Select advisor ──────────────────────────────────────────────────────
+async function pick(id) {
+  document.querySelectorAll('.acard').forEach(c => {
+    c.classList.remove('border-brand-700', 'bg-brand-50');
+    c.classList.add('border-gray-100');
+  });
+  const card = document.getElementById(`ac-${id}`);
+  if (card) { card.classList.add('border-brand-700', 'bg-brand-50'); card.classList.remove('border-gray-100'); }
+
+  const data = await fetch(`/api/advisor/${id}/expediente`).then(r => r.json());
+  render(data);
+}
+
+// ── Render full expediente ──────────────────────────────────────────────
+function render(d) {
+  document.getElementById('empty-state').classList.add('hidden');
+  document.getElementById('expediente-panel').classList.remove('hidden');
+
+  // 1. Header
+  document.getElementById('adv-name').textContent    = d.name;
+  document.getElementById('adv-resultado-badge').innerHTML = badgeResultado(d.dictamen.resultado);
+  document.getElementById('adv-license').textContent = d.license;
+  document.getElementById('adv-category').textContent= `Categoría ${d.category}`;
+  document.getElementById('adv-exp').textContent     = `${d.years_experience} años de experiencia`;
+  document.getElementById('adv-period').textContent  = d.period;
+  document.getElementById('adv-clients').textContent = d.total_clients;
+  document.getElementById('adv-portfolio').textContent = fmtMXN(d.portfolio_value_mxn);
+
+  const actInf = d.infractions.filter(i => i.status !== 'SOLVENTADA').length;
+  const infEl  = document.getElementById('adv-inf-count');
+  infEl.textContent  = actInf;
+  infEl.style.color  = actInf > 0 ? '#dc2626' : '#059669';
+
+  const ido = d.client_idoneidad;
+  const idonEl = document.getElementById('adv-idon-pct');
+  idonEl.textContent = ido.pct_alineados + '%';
+  idonEl.style.color = ido.pct_alineados >= 90 ? '#059669' : ido.pct_alineados >= 70 ? '#d97706' : '#dc2626';
+
+  // 2. Gauge
+  drawGauge(d.score_final);
+  document.getElementById('gauge-dictamen').innerHTML = `<div class="text-center">${badgeResultado(d.dictamen.resultado)}</div>`;
+
+  // 3. Category bars
+  document.getElementById('category-bars').innerHTML = d.risk_categories.map(cat => {
+    const c = scoreStyle(cat.score);
+    const icon = CAT_ICONS[cat.key] || CAT_ICONS.conducta;
+    return `
+      <div>
+        <div class="flex items-center justify-between mb-1">
+          <div class="flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 flex-shrink-0" style="color:${c.hex}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="${icon}"/>
+            </svg>
+            <span class="text-xs font-semibold text-gray-700">${cat.label}</span>
+            <span class="text-xs text-gray-400">(${cat.weight}%)</span>
+          </div>
+          <span class="text-sm font-black" style="color:${c.hex}">${cat.score}</span>
+        </div>
+        <div class="w-full bg-gray-100 rounded-full h-2 mb-1.5">
+          <div class="h-2 rounded-full transition-all duration-700" style="width:${cat.score}%;background:${c.hex}"></div>
+        </div>
+        <p class="text-xs text-gray-400 leading-relaxed">${cat.observation}</p>
+      </div>`;
+  }).join('');
+
+  // 4. Idoneidad
+  const INST_CLR = { 1:'bg-emerald-100 text-emerald-800', 2:'bg-green-100 text-green-800', 3:'bg-yellow-100 text-yellow-800', 4:'bg-orange-100 text-orange-800', 5:'bg-orange-200 text-orange-900', 6:'bg-red-100 text-red-800', 7:'bg-red-200 text-red-900' };
+  const PROF_CLR = { conservador:'bg-blue-100 text-blue-700', moderado:'bg-yellow-100 text-yellow-700', agresivo:'bg-orange-100 text-orange-700' };
+
+  document.getElementById('idon-summary').innerHTML = [
+    { label: 'Clientes alineados',  value: ido.n_alineados,    extra: `de ${ido.total_clients}`, cls: 'bg-emerald-50 border border-emerald-100', vcls: 'text-emerald-700' },
+    { label: 'Con desviación',      value: ido.n_desalineados, extra: 'Art. 176',                cls: 'bg-red-50 border border-red-100',         vcls: 'text-brand-700' },
+    { label: '% Idoneidad global',  value: ido.pct_alineados + '%', extra: 'CUCB',              cls: ido.pct_alineados >= 90 ? 'bg-emerald-50 border border-emerald-100' : 'bg-amber-50 border border-amber-100',
+      vcls: ido.pct_alineados >= 90 ? 'text-emerald-700' : 'text-amber-700' },
+  ].map(k => `
+    <div class="rounded-xl p-4 ${k.cls}">
+      <p class="text-xs text-gray-500 font-semibold mb-1">${k.label}</p>
+      <p class="text-2xl font-extrabold ${k.vcls}">${k.value}</p>
+      <p class="text-xs text-gray-400 mt-0.5">${k.extra}</p>
+    </div>`).join('');
+
+  const casosEl = document.getElementById('idon-casos');
+  if (!ido.casos_desalineados.length) {
+    casosEl.innerHTML = '<p class="text-sm text-emerald-600 font-medium">Todos los clientes mantienen posiciones acordes a su perfil autorizado.</p>';
+  } else {
+    casosEl.innerHTML = `
+      <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Casos con desviación detectada</p>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="border-b border-gray-100">
+              <th class="text-left pb-2 pr-3 text-xs font-semibold text-gray-400 uppercase">Cliente</th>
+              <th class="text-left pb-2 pr-3 text-xs font-semibold text-gray-400 uppercase">Instrumento</th>
+              <th class="text-left pb-2 pr-3 text-xs font-semibold text-gray-400 uppercase">Perfil</th>
+              <th class="text-center pb-2 pr-3 text-xs font-semibold text-gray-400 uppercase">Nivel</th>
+              <th class="text-center pb-2 pr-3 text-xs font-semibold text-gray-400 uppercase">Máx. Permitido</th>
+              <th class="text-right pb-2 text-xs font-semibold text-gray-400 uppercase">% Posición</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-50">
+            ${ido.casos_desalineados.map(c => `
+              <tr class="bg-red-50/50">
+                <td class="py-2.5 pr-3 font-medium text-gray-900 text-sm">${c.cliente}</td>
+                <td class="py-2.5 pr-3">
+                  <span class="text-xs font-bold px-2 py-0.5 rounded ${INST_CLR[c.nivel] || ''}">${c.instrumento}</span>
+                </td>
+                <td class="py-2.5 pr-3">
+                  <span class="text-xs font-semibold px-2 py-0.5 rounded-full ${PROF_CLR[c.perfil] || 'bg-gray-100 text-gray-700'}">${c.perfil}</span>
+                </td>
+                <td class="py-2.5 pr-3 text-center text-xs font-bold text-red-600">${c.nivel}/7</td>
+                <td class="py-2.5 pr-3 text-center text-xs font-semibold text-gray-600">${c.max_permitido}/7</td>
+                <td class="py-2.5 text-right text-sm font-mono font-semibold text-red-700">${c.pct_posicion}%</td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+      <div class="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+        <p class="text-xs font-semibold text-amber-800">Observación regulatoria</p>
+        <p class="text-xs text-amber-700 mt-0.5">Los casos anteriores representan posibles incumplimientos al Art. 176 CUCB. Se recomienda revisión inmediata del expediente y adecuación de las carteras al perfil autorizado de cada cliente.</p>
+      </div>`;
+  }
+
+  // Operaciones
+  document.getElementById('ops-tbody').innerHTML = d.operations.map(op => `
+    <tr class="hover:bg-gray-50 transition-colors">
+      <td class="py-3 pr-4 font-mono text-xs text-gray-400">${op.folio}</td>
+      <td class="py-3 pr-4 text-sm text-gray-600 whitespace-nowrap">${op.fecha}</td>
+      <td class="py-3 pr-4 text-sm font-medium text-gray-900">${op.cliente}</td>
+      <td class="py-3 pr-4"><span class="text-xs font-bold bg-gray-100 text-gray-700 px-2 py-0.5 rounded">${op.instrumento}</span></td>
+      <td class="py-3 pr-4 text-sm font-mono text-gray-800 text-right">${fmtMXN(op.monto)}</td>
+      <td class="py-3 pr-4 text-center">${badgeOp(op.resultado)}</td>
+      <td class="py-3 text-center">
+        ${op.n_inf > 0
+          ? `<span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-red-100 text-red-700 text-xs font-bold">${op.n_inf}</span>`
+          : `<span class="text-gray-300">—</span>`}
+      </td>
+    </tr>`).join('');
+
+  // 5. Infracciones
+  const infListEl = document.getElementById('infractions-list');
+  if (!d.infractions.length) {
+    infListEl.innerHTML = '<p class="text-sm text-emerald-600 font-medium">Sin infracciones detectadas en el período auditado.</p>';
+  } else {
+    infListEl.innerHTML = d.infractions.map(inf => `
+      <div class="flex items-start gap-3 p-3 rounded-lg bg-gray-50 border border-gray-100">
+        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-black bg-gray-800 text-white font-mono flex-shrink-0 mt-0.5">${inf.codigo}</span>
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center gap-2 flex-wrap mb-1">
+            <span class="text-xs font-semibold text-gray-700">${inf.articulo}</span>
+            ${badgeSev(inf.severidad)}
+            ${badgeStatus(inf.status)}
+          </div>
+          <p class="text-sm text-gray-700">${inf.descripcion}</p>
+          <p class="text-xs text-gray-400 mt-0.5">${inf.fecha}</p>
+        </div>
+      </div>`).join('');
+  }
+
+  // 6. Sanciones previas
+  const sanctSec = document.getElementById('sanctions-section');
+  if (d.sanctions && d.sanctions.length) {
+    sanctSec.classList.remove('hidden');
+    document.getElementById('sanctions-list').innerHTML = d.sanctions.map(s => `
+      <div class="flex items-start gap-3 p-3 rounded-lg bg-red-50">
+        <div class="flex-1">
+          <div class="flex items-center gap-2 mb-0.5 flex-wrap">
+            <span class="text-sm font-semibold text-red-900">${s.tipo}</span>
+            <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-red-600 text-white">${s.status}</span>
+          </div>
+          <p class="text-sm text-red-800">${s.motivo}</p>
+          <p class="text-xs text-red-400 mt-0.5">${s.fecha}</p>
+        </div>
+      </div>`).join('');
+  } else {
+    sanctSec.classList.add('hidden');
+  }
+
+  // 7. Dictamen final
+  const borderMap = { APROBADO:'#10b981', OBSERVADO:'#f59e0b', SANCIONADO:'#ef4444', SUSPENDIDO:'#7f1d1d' };
+  document.getElementById('dictamen-card').style.borderLeftColor = borderMap[d.dictamen.resultado] || '#d1d5db';
+
+  document.getElementById('dict-resultado-badge').innerHTML = badgeResultado(d.dictamen.resultado);
+
+  const sc = d.score_final, c = scoreStyle(sc);
+  const sb = document.getElementById('dict-score-badge');
+  sb.textContent = `Score integral: ${sc} / 100`;
+  sb.style.background = c.hex + '22';
+  sb.style.color = c.dark;
+
+  document.getElementById('dict-fecha').textContent = `Dictamen emitido: ${d.dictamen.fecha_dictamen}`;
+  document.getElementById('dict-strategy').textContent    = d.dictamen.strategy;
+  document.getElementById('dict-observations').textContent= d.dictamen.observations;
+
+  document.getElementById('dict-recommendations').innerHTML =
+    d.dictamen.recommendations.split('\n').map(r =>
+      `<li class="leading-relaxed">${r.replace(/^\d+\.\s*/,'')}</li>`).join('');
+
+  const sanctBlock = document.getElementById('dict-sanctions-block');
+  if (d.dictamen.sanctions_proposed) {
+    sanctBlock.innerHTML = `
+      <div class="p-4 rounded-lg bg-red-50 border border-red-200">
+        <p class="text-xs font-semibold text-red-700 uppercase tracking-wider mb-1">Sanciones Propuestas</p>
+        <p class="text-sm text-red-800 leading-relaxed">${d.dictamen.sanctions_proposed}</p>
+      </div>`;
+  } else {
+    sanctBlock.innerHTML = `
+      <div class="p-3 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center gap-2">
+        <svg class="w-4 h-4 text-emerald-600 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+        </svg>
+        <p class="text-sm text-emerald-700 font-medium">Sin sanciones propuestas — asesor en regla</p>
+      </div>`;
+  }
+}
+
+loadList();
+</script>
+{% endblock %}

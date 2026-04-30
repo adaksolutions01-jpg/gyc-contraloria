@@ -1,0 +1,507 @@
+{% extends "base.html" %}
+{% block title %}Prácticas de Venta — GyC Contraloría AI{% endblock %}
+{% block page_title %}Módulo de Prácticas de Venta{% endblock %}
+{% block page_subtitle %}SalesValidatorAgent v2.0 · check_compliance_cucb() · Arts. 87, 130, 176, 195, 210, 226 CUCB{% endblock %}
+
+{% block content %}
+<div class="space-y-5">
+
+  <!-- Carga de instrucciones + Perfiles -->
+  <div class="grid grid-cols-1 xl:grid-cols-5 gap-5">
+
+    <!-- Editor JSON -->
+    <div class="xl:col-span-2 card">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-sm font-bold text-gray-900">Carga Masiva de Instrucciones</h2>
+        <div class="flex gap-2">
+          <button onclick="loadSample()" class="btn-secondary text-xs px-3 py-1.5">↓ Ejemplo CUCB</button>
+          <button onclick="clearEditor()" class="text-xs text-gray-400 hover:text-gray-600 px-2">Limpiar</button>
+        </div>
+      </div>
+      <p class="text-xs text-gray-400 mb-2 leading-relaxed">
+        Campos: <code class="bg-gray-100 px-1 rounded">client_id, instrument, amount, operation,
+        risk_disclosure_signed, cost_disclosure_signed, knowledge_test_signed, advisor_id</code>
+      </p>
+      <textarea id="json-editor" rows="17"
+        class="w-full font-mono text-xs border border-gray-200 rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-brand-700 bg-gray-50 resize-none"
+        placeholder="Pegue instrucciones en formato JSON o haga clic en «Ejemplo CUCB»"></textarea>
+      <button onclick="runValidation()" id="btn-validate" class="btn-primary w-full justify-center mt-3">
+        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round"
+            d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955
+               11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824
+               10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
+        </svg>
+        Validar con Agente CUCB
+      </button>
+    </div>
+
+    <!-- Perfiles de clientes -->
+    <div class="xl:col-span-3 card">
+      <h2 class="text-sm font-bold text-gray-900 mb-3">Perfiles de Clientes — Escala de Riesgo CNBV</h2>
+      <div id="clients-table">
+        <p class="text-xs text-gray-400 animate-pulse">Cargando perfiles...</p>
+      </div>
+      <!-- Leyenda escala -->
+      <div class="mt-4 pt-3 border-t border-gray-100">
+        <p class="text-xs font-semibold text-gray-500 mb-2">Escala de Riesgo de Instrumentos (Art. 176 CUCB)</p>
+        <div class="grid grid-cols-7 gap-1">
+          <div class="text-center"><div class="h-2 bg-emerald-400 rounded mb-1"></div><p class="text-xs text-gray-500">1 CETES</p></div>
+          <div class="text-center"><div class="h-2 bg-green-400 rounded mb-1"></div><p class="text-xs text-gray-500">2 BONOS</p></div>
+          <div class="text-center"><div class="h-2 bg-yellow-400 rounded mb-1"></div><p class="text-xs text-gray-500">3 FONDOS</p></div>
+          <div class="text-center"><div class="h-2 bg-orange-300 rounded mb-1"></div><p class="text-xs text-gray-500">4 EUROBONOS</p></div>
+          <div class="text-center"><div class="h-2 bg-orange-500 rounded mb-1"></div><p class="text-xs text-gray-500">5 FIBRA</p></div>
+          <div class="text-center"><div class="h-2 bg-red-500 rounded mb-1"></div><p class="text-xs text-gray-500">6 ACCIONES</p></div>
+          <div class="text-center"><div class="h-2 bg-red-800 rounded mb-1"></div><p class="text-xs text-gray-500">7 DERIVADOS</p></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Test de Idoneidad: Perfil vs Posición Real ─────────────────────── -->
+  <div class="card">
+    <div class="flex items-center justify-between mb-4">
+      <div>
+        <h2 class="text-sm font-bold text-gray-900">Test de Idoneidad — Perfil vs Posición Real</h2>
+        <p class="text-xs text-gray-400 mt-0.5">Art. 176 CUCB · Verificación de instrumentos en cartera vs perfil de riesgo autorizado</p>
+      </div>
+      <span id="idon-art" class="text-xs font-mono text-brand-700 bg-brand-50 px-2 py-1 rounded hidden">Art. 176 CUCB</span>
+    </div>
+
+    <!-- KPI cards -->
+    <div id="idon-kpis" class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
+      <div class="animate-pulse bg-gray-100 rounded-xl h-16"></div>
+      <div class="animate-pulse bg-gray-100 rounded-xl h-16"></div>
+      <div class="animate-pulse bg-gray-100 rounded-xl h-16"></div>
+      <div class="animate-pulse bg-gray-100 rounded-xl h-16"></div>
+    </div>
+
+    <!-- Tabla por cliente -->
+    <div id="idon-clients" class="space-y-3"></div>
+  </div>
+
+  <!-- Resultados -->
+  <div id="results-section" class="hidden space-y-5">
+
+    <!-- Resumen ejecutivo -->
+    <div id="summary-cards" class="grid grid-cols-2 md:grid-cols-4 gap-4"></div>
+
+    <!-- Tabla de resultados -->
+    <div class="card">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-sm font-bold text-gray-900">Resultado por Instrucción</h2>
+        <span id="batch-id" class="text-xs font-mono text-gray-400"></span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="border-b border-gray-100">
+              <th class="text-left py-2 px-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">ID</th>
+              <th class="text-left py-2 px-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Cliente</th>
+              <th class="text-left py-2 px-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Instrumento</th>
+              <th class="text-right py-2 px-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Monto</th>
+              <th class="text-center py-2 px-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Estado</th>
+              <th class="text-center py-2 px-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Confianza</th>
+              <th class="text-center py-2 px-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Alertas</th>
+            </tr>
+          </thead>
+          <tbody id="results-tbody" class="divide-y divide-gray-50"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Dictamen CUCB detallado -->
+    <div id="dictamen-panel" class="hidden space-y-4">
+
+      <!-- Header dictamen -->
+      <div id="dictamen-header" class="card"></div>
+
+      <!-- Checks individuales -->
+      <div class="card">
+        <h3 class="text-sm font-bold text-gray-900 mb-3">
+          Verificaciones CUCB — <code class="text-xs bg-gray-100 px-1 rounded">check_compliance_cucb()</code>
+        </h3>
+        <div id="checks-list" class="space-y-2"></div>
+      </div>
+
+      <!-- Infracciones detectadas -->
+      <div id="infractions-panel" class="hidden card">
+        <h3 class="text-sm font-bold text-brand-800 mb-3 flex items-center gap-2">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round"
+              d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732
+                 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+          </svg>
+          Infracciones CUCB Detectadas
+        </h3>
+        <div id="infractions-list" class="space-y-3"></div>
+      </div>
+
+      <!-- Texto del dictamen -->
+      <div class="card bg-gray-50">
+        <p class="text-xs font-bold text-gray-500 uppercase tracking-widest mb-2">Dictamen de Auditoría — Texto Legal</p>
+        <pre id="dictamen-text" class="text-xs text-gray-700 leading-relaxed whitespace-pre-wrap font-sans italic"></pre>
+        <div class="mt-3 pt-3 border-t border-gray-200">
+          <p class="text-xs font-semibold text-gray-500 mb-1">Marco Normativo</p>
+          <ul id="marco-normativo" class="space-y-0.5"></ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const RISK_COLORS = {
+  1: 'bg-emerald-100 text-emerald-800',
+  2: 'bg-green-100 text-green-800',
+  3: 'bg-yellow-100 text-yellow-800',
+  4: 'bg-orange-100 text-orange-800',
+  5: 'bg-orange-200 text-orange-900',
+  6: 'bg-red-100 text-red-800',
+  7: 'bg-red-200 text-red-900',
+};
+const RISK_SCALE = { CETES:1, BONOS:2, FONDOS:3, EUROBONOS:4, FIBRA:5, ACCIONES:6, DERIVADOS:7 };
+const PROFILE_MAX = { conservador:3, moderado:5, agresivo:6, muy_agresivo:7 };
+const PROFILE_COLORS = {
+  conservador:  'bg-blue-100 text-blue-700',
+  moderado:     'bg-yellow-100 text-yellow-700',
+  agresivo:     'bg-orange-100 text-orange-700',
+  muy_agresivo: 'bg-red-100 text-red-700',
+};
+
+async function loadClients() {
+  const res = await fetch('/api/sales/clients');
+  const clients = await res.json();
+  document.getElementById('clients-table').innerHTML = `
+    <div class="overflow-x-auto">
+      <table class="w-full text-xs">
+        <thead>
+          <tr class="border-b border-gray-100">
+            <th class="text-left py-2 px-2 font-semibold text-gray-500 uppercase tracking-wider">ID</th>
+            <th class="text-left py-2 px-2 font-semibold text-gray-500 uppercase tracking-wider">Nombre</th>
+            <th class="text-left py-2 px-2 font-semibold text-gray-500 uppercase tracking-wider">Perfil / Escala Máx.</th>
+            <th class="text-right py-2 px-2 font-semibold text-gray-500 uppercase tracking-wider">Cartera</th>
+            <th class="text-right py-2 px-2 font-semibold text-gray-500 uppercase tracking-wider">Lím. 20%</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-50">
+          ${Object.values(clients).map(c => {
+            const maxScale = PROFILE_MAX[c.risk_profile] || 3;
+            const maxAmount = c.portfolio_value * 0.20;
+            return `<tr class="hover:bg-gray-50">
+              <td class="py-2 px-2 font-mono text-gray-400">${c.client_id}</td>
+              <td class="py-2 px-2 font-medium text-gray-800">${c.name}</td>
+              <td class="py-2 px-2">
+                <span class="px-2 py-0.5 rounded-full text-xs font-semibold ${PROFILE_COLORS[c.risk_profile] || ''}">
+                  ${c.risk_profile}
+                </span>
+                <span class="ml-1 text-gray-400">máx. ${maxScale}/7</span>
+              </td>
+              <td class="py-2 px-2 text-right font-mono text-gray-700">${fmtMXN(c.portfolio_value)}</td>
+              <td class="py-2 px-2 text-right font-mono text-brand-700 font-semibold">${fmtMXN(maxAmount)}</td>
+            </tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+async function loadSample() {
+  const res = await fetch('/api/sales/sample-batch');
+  const data = await res.json();
+  document.getElementById('json-editor').value = JSON.stringify(data, null, 2);
+}
+
+function clearEditor() {
+  document.getElementById('json-editor').value = '';
+  document.getElementById('results-section').classList.add('hidden');
+  document.getElementById('dictamen-panel').classList.add('hidden');
+}
+
+async function runValidation() {
+  const raw = document.getElementById('json-editor').value.trim();
+  if (!raw) { alert('Ingrese instrucciones en formato JSON.'); return; }
+
+  let instructions;
+  try { instructions = JSON.parse(raw); }
+  catch (e) { alert('JSON inválido: ' + e.message); return; }
+
+  const btn = document.getElementById('btn-validate');
+  btn.disabled = true;
+  btn.innerHTML = '<svg class="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5M20 20v-5h-5M4 9a9 9 0 0115 0M20 15a9 9 0 01-15 0"/></svg> Procesando...';
+
+  const res = await fetch('/api/sales/validate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ instructions }),
+  });
+  const d = await res.json();
+
+  btn.disabled = false;
+  btn.innerHTML = '<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg> Validar con Agente CUCB';
+
+  renderResults(d);
+}
+
+function renderResults(d) {
+  document.getElementById('results-section').classList.remove('hidden');
+  document.getElementById('batch-id').textContent = d.batch_id + ' · ' + d.agent;
+
+  document.getElementById('summary-cards').innerHTML = [
+    { label: 'Total Instrucciones', value: d.total_instructions, cls: 'bg-gray-50 border border-gray-200', vcls: 'text-gray-900' },
+    { label: 'Conformes CUCB', value: `${d.compliant} (${d.compliance_rate}%)`, cls: 'bg-emerald-50 border border-emerald-100', vcls: 'text-emerald-700' },
+    { label: 'No Conformes', value: d.non_compliant, cls: 'bg-red-50 border border-red-100', vcls: 'text-brand-700' },
+    { label: 'Alertas CUCB', value: d.total_alerts, cls: 'bg-yellow-50 border border-yellow-100', vcls: 'text-yellow-700' },
+  ].map(c => `
+    <div class="rounded-xl p-4 ${c.cls}">
+      <p class="text-xs text-gray-500 font-semibold mb-1">${c.label}</p>
+      <p class="text-2xl font-extrabold ${c.vcls}">${c.value}</p>
+    </div>
+  `).join('');
+
+  const riskScale = { CETES:1, BONOS:2, FONDOS:3, EUROBONOS:4, FIBRA:5, ACCIONES:6, DERIVADOS:7 };
+
+  document.getElementById('results-tbody').innerHTML = d.results.map((r, i) => {
+    const level = riskScale[r.instrument] || '?';
+    const lvlColor = RISK_COLORS[level] || 'bg-gray-100 text-gray-700';
+    return `
+      <tr class="hover:bg-gray-50 cursor-pointer" onclick="showDictamen(${i})">
+        <td class="py-2.5 px-3 font-mono text-xs text-gray-400">${r.instruction_id}</td>
+        <td class="py-2.5 px-3">
+          <p class="font-medium text-gray-800 text-xs">${r.client_name || r.client_id}</p>
+          <p class="text-gray-400 text-xs">${r.client_id}</p>
+        </td>
+        <td class="py-2.5 px-3">
+          <span class="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded ${lvlColor}">
+            ${r.instrument} <span class="opacity-70">${level}/7</span>
+          </span>
+        </td>
+        <td class="py-2.5 px-3 text-right text-xs font-mono text-gray-700">${fmtMXN(r.amount)}</td>
+        <td class="py-2.5 px-3 text-center">
+          ${r.status === 'CUMPLE'
+            ? '<span class="badge-cumple">CUMPLE</span>'
+            : '<span class="badge-nocumple">NO CUMPLE</span>'}
+        </td>
+        <td class="py-2.5 px-3 text-center text-xs font-mono text-gray-600">${r.confidence}%</td>
+        <td class="py-2.5 px-3 text-center">
+          ${r.alerts.length > 0
+            ? `<span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-brand-100 text-brand-800 text-xs font-bold">${r.alerts.length}</span>`
+            : '<span class="text-gray-300 text-xs">—</span>'}
+        </td>
+      </tr>
+    `;
+  }).join('');
+
+  window._results = d.results;
+  document.getElementById('dictamen-panel').classList.add('hidden');
+}
+
+function showDictamen(i) {
+  const r = window._results[i];
+  const dict = r.dictamen;
+  if (!dict) return;
+
+  document.getElementById('dictamen-panel').classList.remove('hidden');
+
+  // Header
+  const cucbStatus = dict.status || r.status;
+  const statusBadge = {
+    CUMPLE:                    '<span class="badge-cumple text-sm px-3 py-1">✓ CUMPLE</span>',
+    NO_CUMPLE:                 '<span class="badge-nocumple text-sm px-3 py-1">✗ NO CUMPLE</span>',
+    CUMPLE_CON_OBSERVACIONES:  '<span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-semibold bg-yellow-100 text-yellow-800">⚠ CUMPLE CON OBSERVACIONES</span>',
+  }[cucbStatus] || '';
+
+  document.getElementById('dictamen-header').innerHTML = `
+    <div class="flex items-center justify-between flex-wrap gap-3">
+      <div>
+        <p class="text-xs text-gray-400 mb-1">Dictamen CUCB — ${dict.dictamen_id || ''}</p>
+        <p class="text-lg font-bold text-gray-900">${r.client_name} · ${r.instrument}</p>
+        <p class="text-xs text-gray-500 mt-0.5">${r.instruction_id} · ${dict.timestamp || ''} · ${dict.version_normativa || ''}</p>
+      </div>
+      <div class="flex items-center gap-4">
+        ${statusBadge}
+        <div class="text-right">
+          <p class="text-xs text-gray-400">Confianza</p>
+          <p class="text-xl font-extrabold text-gray-900">${dict.confidence}%</p>
+        </div>
+      </div>
+    </div>
+    <div class="flex gap-4 mt-3 pt-3 border-t border-gray-100 text-xs text-gray-500">
+      <span>✓ ${dict.total_checks} verificaciones</span>
+      <span class="text-brand-700 font-semibold">✗ ${dict.violations_count} infracciones</span>
+      <span class="text-yellow-600">⚠ ${dict.warnings_count} advertencias</span>
+    </div>
+  `;
+
+  // Checks individuales
+  const checkIcons = { CUMPLE: '✓', NO_CUMPLE: '✗', ADVERTENCIA: '⚠' };
+  const checkStyles = {
+    CUMPLE:      'border-l-emerald-400 bg-emerald-50',
+    NO_CUMPLE:   'border-l-red-600 bg-red-50',
+    ADVERTENCIA: 'border-l-yellow-400 bg-yellow-50',
+  };
+  const resultStyles = {
+    CUMPLE:      'text-emerald-700',
+    NO_CUMPLE:   'text-brand-700 font-bold',
+    ADVERTENCIA: 'text-yellow-700',
+  };
+
+  document.getElementById('checks-list').innerHTML = (dict.checks || []).map(c => `
+    <div class="border-l-4 ${checkStyles[c.resultado] || ''} rounded-r-lg px-4 py-3">
+      <div class="flex items-start justify-between gap-2 mb-1">
+        <p class="text-xs font-bold text-gray-800">${checkIcons[c.resultado] || ''} ${c.nombre}</p>
+        <div class="flex items-center gap-2 flex-shrink-0">
+          <span class="text-xs font-mono text-gray-400">${c.articulo}</span>
+          <span class="text-xs font-bold ${resultStyles[c.resultado] || ''}">${c.resultado.replace('_', ' ')}</span>
+        </div>
+      </div>
+      <p class="text-xs text-gray-600">${c.detalle}</p>
+      ${c.datos && Object.keys(c.datos).length > 0 ? `
+        <div class="mt-1.5 flex flex-wrap gap-2">
+          ${Object.entries(c.datos).filter(([k]) => !['catalogo_autorizado','costos_a_revelar','escala_referencia'].includes(k)).map(([k,v]) =>
+            typeof v === 'object' ? '' :
+            `<span class="text-xs bg-white/80 px-2 py-0.5 rounded font-mono">${k}: <strong>${v}</strong></span>`
+          ).join('')}
+        </div>
+      ` : ''}
+    </div>
+  `).join('');
+
+  // Infracciones
+  const infractions = dict.infractions || [];
+  if (infractions.length > 0) {
+    document.getElementById('infractions-panel').classList.remove('hidden');
+    const sevStyles = { grave: 'bg-red-100 border-red-300', moderada: 'bg-orange-50 border-orange-300', leve: 'bg-yellow-50 border-yellow-200' };
+    document.getElementById('infractions-list').innerHTML = infractions.map(inf => `
+      <div class="rounded-lg border p-4 ${sevStyles[inf.severidad] || ''}">
+        <div class="flex items-start justify-between gap-2 mb-2">
+          <div>
+            <span class="text-xs font-mono font-bold text-gray-600">${inf.codigo}</span>
+            <span class="mx-2 text-gray-300">|</span>
+            <span class="text-xs font-bold text-brand-800">${inf.articulo}</span>
+          </div>
+          <span class="badge-${inf.severidad === 'grave' ? 'alta' : inf.severidad === 'moderada' ? 'media' : 'baja'}">${inf.severidad.toUpperCase()}</span>
+        </div>
+        <p class="text-sm text-gray-800 font-medium mb-2">${inf.descripcion}</p>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2 mt-2">
+          <div class="bg-white/70 rounded p-2">
+            <p class="text-xs font-semibold text-red-700 mb-0.5">Consecuencia jurídica</p>
+            <p class="text-xs text-gray-600">${inf.consecuencia}</p>
+          </div>
+          <div class="bg-white/70 rounded p-2">
+            <p class="text-xs font-semibold text-emerald-700 mb-0.5">Medida correctiva</p>
+            <p class="text-xs text-gray-600">${inf.correccion}</p>
+          </div>
+        </div>
+      </div>
+    `).join('');
+  } else {
+    document.getElementById('infractions-panel').classList.add('hidden');
+  }
+
+  // Texto del dictamen
+  document.getElementById('dictamen-text').textContent = dict.texto_dictamen || '';
+  document.getElementById('marco-normativo').innerHTML = (dict.marco_normativo || []).map(m =>
+    `<li class="text-xs text-gray-400">· ${m}</li>`
+  ).join('');
+
+  document.getElementById('dictamen-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+loadClients();
+loadIdoneidad();
+
+async function loadIdoneidad() {
+  const d = await fetch('/api/sales/idoneidad').then(r => r.json());
+
+  document.getElementById('idon-art').classList.remove('hidden');
+  document.getElementById('idon-kpis').innerHTML = [
+    { label: 'Total Clientes',    value: d.total_clients, cls: 'bg-gray-50 border border-gray-200',       vcls: 'text-gray-900' },
+    { label: 'Perfil Alineado',   value: d.aligned,       cls: 'bg-emerald-50 border border-emerald-100', vcls: 'text-emerald-700' },
+    { label: 'Con Desviación',    value: d.misaligned,    cls: 'bg-red-50 border border-red-100',         vcls: 'text-brand-700' },
+    { label: '% Idoneidad CUCB',  value: d.pct_aligned + '%', cls: d.pct_aligned >= 80 ? 'bg-emerald-50 border border-emerald-100' : 'bg-amber-50 border border-amber-100',
+      vcls: d.pct_aligned >= 80 ? 'text-emerald-700' : 'text-amber-700' },
+  ].map(c => `
+    <div class="rounded-xl p-4 ${c.cls}">
+      <p class="text-xs text-gray-500 font-semibold mb-1">${c.label}</p>
+      <p class="text-2xl font-extrabold ${c.vcls}">${c.value}</p>
+    </div>`).join('');
+
+  const INST_COLORS = { 1:'bg-emerald-100 text-emerald-800', 2:'bg-green-100 text-green-800', 3:'bg-yellow-100 text-yellow-800', 4:'bg-orange-100 text-orange-800', 5:'bg-orange-200 text-orange-900', 6:'bg-red-100 text-red-800', 7:'bg-red-200 text-red-900' };
+  const PROFILE_LABEL = { conservador:'Conservador', moderado:'Moderado', agresivo:'Agresivo', muy_agresivo:'Muy Agresivo' };
+  const PROFILE_CLS = { conservador:'bg-blue-100 text-blue-700', moderado:'bg-yellow-100 text-yellow-700', agresivo:'bg-orange-100 text-orange-700', muy_agresivo:'bg-red-100 text-red-700' };
+
+  document.getElementById('idon-clients').innerHTML = d.clients.map(cli => {
+    const statusCls  = cli.is_aligned ? 'border-emerald-300 bg-emerald-50' : 'border-red-300 bg-red-50';
+    const statusIcon = cli.is_aligned
+      ? '<span class="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-100 px-2.5 py-0.5 rounded-full">✓ Alineado</span>'
+      : `<span class="inline-flex items-center gap-1 text-xs font-semibold text-red-700 bg-red-100 px-2.5 py-0.5 rounded-full">⚠ Desviación ${cli.pct_misaligned}%</span>`;
+
+    const posRows = cli.positions.map(p => {
+      const iCls = INST_COLORS[p.level] || 'bg-gray-100 text-gray-700';
+      const breach = !p.aligned
+        ? `<span class="text-xs font-bold text-red-600">nivel ${p.level} &gt; máx ${p.max_allowed} ⚠</span>`
+        : `<span class="text-xs text-emerald-600">nivel ${p.level} ✓</span>`;
+      return `
+        <tr class="${!p.aligned ? 'bg-red-50' : ''}">
+          <td class="py-1.5 pl-2 pr-3">
+            <span class="text-xs font-bold px-2 py-0.5 rounded ${iCls}">${p.instrument}</span>
+          </td>
+          <td class="py-1.5 pr-3 text-xs text-gray-600 text-right">${p.pct}%</td>
+          <td class="py-1.5 pr-3 text-xs font-mono text-gray-600 text-right">${fmtMXN(p.monto)}</td>
+          <td class="py-1.5 pr-2 text-right">${breach}</td>
+        </tr>`;
+    }).join('');
+
+    return `
+      <div class="border rounded-xl overflow-hidden ${statusCls}">
+        <div class="flex items-center justify-between px-4 py-3 cursor-pointer" onclick="toggleIdon(this)">
+          <div class="flex items-center gap-3 flex-wrap">
+            <span class="text-sm font-semibold text-gray-900">${cli.name}</span>
+            <span class="text-xs font-mono text-gray-400">${cli.client_id}</span>
+            <span class="text-xs font-semibold px-2 py-0.5 rounded-full ${PROFILE_CLS[cli.risk_profile] || ''}">${PROFILE_LABEL[cli.risk_profile] || cli.risk_profile} · máx ${cli.max_level}/7</span>
+          </div>
+          <div class="flex items-center gap-3 flex-shrink-0">
+            ${statusIcon}
+            <svg class="w-4 h-4 text-gray-400 transition-transform duration-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+            </svg>
+          </div>
+        </div>
+        <div class="idon-detail hidden px-4 pb-4">
+          <div class="bg-white rounded-lg border border-gray-100 overflow-hidden">
+            <table class="w-full">
+              <thead>
+                <tr class="border-b border-gray-100">
+                  <th class="text-left py-2 pl-2 pr-3 text-xs font-semibold text-gray-400 uppercase">Instrumento</th>
+                  <th class="text-right py-2 pr-3 text-xs font-semibold text-gray-400 uppercase">% Cartera</th>
+                  <th class="text-right py-2 pr-3 text-xs font-semibold text-gray-400 uppercase">Monto</th>
+                  <th class="text-right py-2 pr-2 text-xs font-semibold text-gray-400 uppercase">Idoneidad</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-gray-50">${posRows}</tbody>
+            </table>
+          </div>
+          ${!cli.is_aligned ? `
+            <div class="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+              <p class="text-xs font-semibold text-amber-800">Observación Art. 176 CUCB</p>
+              <p class="text-xs text-amber-700 mt-0.5">El cliente mantiene ${cli.n_breaches} instrumento(s) fuera de su perfil autorizado, representando el ${cli.pct_misaligned}% del valor de su cartera. Se recomienda revisión de la estrategia de inversión con el asesor.</p>
+            </div>` : ''}
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function toggleIdon(header) {
+  const detail = header.nextElementSibling;
+  const arrow  = header.querySelector('svg');
+  const isOpen = !detail.classList.contains('hidden');
+  detail.classList.toggle('hidden', isOpen);
+  arrow.style.transform = isOpen ? '' : 'rotate(180deg)';
+}
+</script>
+{% endblock %}

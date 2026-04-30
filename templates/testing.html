@@ -1,0 +1,692 @@
+{% extends "base.html" %}
+
+{% block title %}Modo de Prueba — GyC Contraloría AI{% endblock %}
+{% block page_title %}Modo de Prueba (Demo){% endblock %}
+{% block page_subtitle %}Análisis inteligente de transcripciones e instrucciones de inversión — CNBV/CUCB 2024{% endblock %}
+
+{% block head %}
+<style>
+  /* ── Neon palette ─────────────────────────────────────────────────────── */
+  .neon-green { color: #00ff88; text-shadow: 0 0 8px #00ff88, 0 0 20px rgba(0,255,136,.4); }
+  .neon-red   { color: #ff2244; text-shadow: 0 0 8px #ff2244, 0 0 20px rgba(255,34,68,.4); }
+  .neon-amber { color: #ffaa00; text-shadow: 0 0 8px #ffaa00, 0 0 20px rgba(255,170,0,.4); }
+  .neon-orange{ color: #ff6600; text-shadow: 0 0 8px #ff6600, 0 0 20px rgba(255,102,0,.4); }
+
+  .neon-border-green {
+    border-color: #00ff88 !important;
+    box-shadow: 0 0 24px rgba(0,255,136,.18), inset 0 0 18px rgba(0,255,136,.04);
+  }
+  .neon-border-red {
+    border-color: #ff2244 !important;
+    box-shadow: 0 0 24px rgba(255,34,68,.22), inset 0 0 18px rgba(255,34,68,.04);
+  }
+  .neon-border-amber {
+    border-color: #ffaa00 !important;
+    box-shadow: 0 0 24px rgba(255,170,0,.18), inset 0 0 18px rgba(255,170,0,.04);
+  }
+
+  /* ── Layout containers ────────────────────────────────────────────────── */
+  .scan-bg    { background: #06080f; }
+  .dark-card  { background: #0e1525; border: 1px solid rgba(255,255,255,.07); }
+  .dark-inner { background: #161f33; border: 1px solid rgba(255,255,255,.08); }
+
+  /* ── Scan terminal ────────────────────────────────────────────────────── */
+  .scan-step { display: none; }
+  .scan-step.active { display: flex; align-items: flex-start; gap: 8px; }
+  @keyframes typeIn { from { opacity:0; transform:translateX(-4px); } to { opacity:1; transform:translateX(0); } }
+  .scan-step.active { animation: typeIn .25s ease-out forwards; }
+
+  @keyframes scanLine {
+    0%   { top:0;    opacity:.7; }
+    100% { top:100%; opacity:0; }
+  }
+  .scanner-line {
+    position: absolute; left:0; right:0; height:2px;
+    background: linear-gradient(90deg, transparent, #00ff88, transparent);
+    animation: scanLine 1.6s linear infinite;
+    pointer-events: none;
+  }
+
+  /* ── Pulse animations ─────────────────────────────────────────────────── */
+  @keyframes pulseGreen {
+    0%,100% { box-shadow: 0 0 18px rgba(0,255,136,.18); }
+    50%     { box-shadow: 0 0 36px rgba(0,255,136,.38); }
+  }
+  @keyframes pulseRed {
+    0%,100% { box-shadow: 0 0 18px rgba(255,34,68,.22); }
+    50%     { box-shadow: 0 0 38px rgba(255,34,68,.46); }
+  }
+  @keyframes pulseAmber {
+    0%,100% { box-shadow: 0 0 18px rgba(255,170,0,.18); }
+    50%     { box-shadow: 0 0 34px rgba(255,170,0,.36); }
+  }
+  .pulse-green { animation: pulseGreen 2.2s ease-in-out infinite; }
+  .pulse-red   { animation: pulseRed   2.2s ease-in-out infinite; }
+  .pulse-amber { animation: pulseAmber 2.2s ease-in-out infinite; }
+
+  /* ── Article badges ───────────────────────────────────────────────────── */
+  .art-ok       { background:rgba(0,255,136,.1);  border:1px solid rgba(0,255,136,.35); color:#00ff88; }
+  .art-grave    { background:rgba(255,34,68,.12);  border:1px solid rgba(255,34,68,.4);  color:#ff6680; }
+  .art-moderada { background:rgba(255,170,0,.12);  border:1px solid rgba(255,170,0,.4);  color:#ffcc44; }
+  .art-advertencia { background:rgba(96,165,250,.1); border:1px solid rgba(96,165,250,.3); color:#7eb8ff; }
+
+  /* ── Certificate ──────────────────────────────────────────────────────── */
+  .cert-watermark {
+    position:absolute; top:50%; left:50%;
+    transform:translate(-50%,-50%) rotate(-28deg);
+    font-size:56px; font-weight:900;
+    opacity:.04; white-space:nowrap; pointer-events:none;
+  }
+
+  /* ── Textarea dark ────────────────────────────────────────────────────── */
+  .dark-textarea {
+    background:#040810; border:1px solid rgba(255,255,255,.12);
+    color:#d1d5db; font-family:'Courier New',Courier,monospace;
+    font-size:13px; line-height:1.65; resize:vertical;
+  }
+  .dark-textarea:focus { outline:none; border-color:#00ff88; box-shadow:0 0 0 2px rgba(0,255,136,.15); }
+  .dark-textarea::placeholder { color:#374151; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="scan-bg rounded-2xl p-5 -m-2 min-h-full">
+  <div class="flex gap-5 h-full min-h-[calc(100vh-120px)]">
+
+    <!-- ══════════════════════════════════════════════════════════════════════
+         LEFT PANEL — Input & controls
+    ══════════════════════════════════════════════════════════════════════════ -->
+    <div class="w-5/12 flex flex-col gap-4 flex-shrink-0">
+
+      <!-- Header -->
+      <div class="dark-card rounded-xl p-4">
+        <div class="flex items-center gap-2 mb-2">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span class="text-xs font-mono text-gray-500 uppercase tracking-widest">Motor CUCB 2024 — Activo</span>
+        </div>
+        <h2 class="text-white font-bold text-lg leading-tight">Analizador de Instrucciones</h2>
+        <p class="text-gray-500 text-xs mt-1.5 leading-relaxed">
+          Pega una instrucción de inversión, log de chat o transcripción de llamada.
+          El agente detecta instrumento, perfil y verifica cumplimiento CUCB automáticamente.
+        </p>
+      </div>
+
+      <!-- Example buttons -->
+      <div class="dark-card rounded-xl p-4">
+        <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Casos de Prueba Precargados</p>
+        <div class="flex flex-col gap-2">
+          <button onclick="loadExample(1)"
+            class="flex items-center gap-3 px-4 py-2.5 rounded-lg border border-emerald-800/50 bg-emerald-950/30 hover:bg-emerald-950/60 transition-colors text-left w-full">
+            <span class="text-emerald-400 text-lg leading-none flex-shrink-0">✓</span>
+            <div>
+              <div class="text-emerald-300 font-semibold text-sm">Ejemplo 1 — CETES Conservador</div>
+              <div class="text-emerald-800 text-xs">Caso esperado de cumplimiento total</div>
+            </div>
+          </button>
+          <button onclick="loadExample(2)"
+            class="flex items-center gap-3 px-4 py-2.5 rounded-lg border border-red-800/50 bg-red-950/30 hover:bg-red-950/60 transition-colors text-left w-full">
+            <span class="text-red-400 text-lg leading-none flex-shrink-0">✗</span>
+            <div>
+              <div class="text-red-300 font-semibold text-sm">Ejemplo 2 — DERIVADOS Sin Documentación</div>
+              <div class="text-red-900 text-xs">Múltiples infracciones Arts. 176, 87, 195, 210</div>
+            </div>
+          </button>
+          <button onclick="loadExample(3)"
+            class="flex items-center gap-3 px-4 py-2.5 rounded-lg border border-amber-800/50 bg-amber-950/30 hover:bg-amber-950/60 transition-colors text-left w-full">
+            <span class="text-amber-400 text-lg leading-none flex-shrink-0">⚠</span>
+            <div>
+              <div class="text-amber-300 font-semibold text-sm">Ejemplo 3 — Concentración Excesiva</div>
+              <div class="text-amber-900 text-xs">Violación Art. 226 CUCB — 87.5% de cartera</div>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Textarea -->
+      <div class="dark-card rounded-xl p-4 flex flex-col flex-1">
+        <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Instrucción / Transcripción</p>
+        <textarea
+          id="transcript-input"
+          rows="12"
+          placeholder="Pega aquí la instrucción de inversión, log de chat o transcripción de llamada con el cliente..."
+          class="dark-textarea w-full rounded-lg px-4 py-3 flex-1"
+        ></textarea>
+        <button
+          id="analyze-btn"
+          onclick="runAnalysis()"
+          class="mt-3 w-full flex items-center justify-center gap-2.5 py-3 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-sm transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round"
+              d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3
+                 m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.347.347
+                 a3.748 3.748 0 01-5.796 0l-.347-.347z"/>
+          </svg>
+          Analizar con IA
+        </button>
+      </div>
+
+      <!-- Scan terminal -->
+      <div id="scan-terminal" class="dark-card rounded-xl p-4 hidden">
+        <!-- Window chrome -->
+        <div class="flex items-center gap-1.5 mb-3">
+          <span class="w-3 h-3 rounded-full bg-red-500/80"></span>
+          <span class="w-3 h-3 rounded-full bg-yellow-500/80"></span>
+          <span class="w-3 h-3 rounded-full bg-green-500/80"></span>
+          <span class="ml-2 text-xs text-gray-600 font-mono">gyc-compliance-engine v2.0 — CUCB-2024</span>
+        </div>
+        <div class="relative rounded bg-black/80 p-3 overflow-hidden min-h-28">
+          <div class="scanner-line" id="scanner-line"></div>
+          <div id="scan-steps" class="space-y-1.5 font-mono text-xs relative z-10">
+            <div id="step-0" class="scan-step text-gray-500">
+              <span class="neon-green flex-shrink-0">$</span>
+              <span>gyc-engine --init --mode=analysis --norm=CUCB-2024</span>
+            </div>
+            <div id="step-1" class="scan-step">
+              <span class="text-gray-600 flex-shrink-0">►</span>
+              <span class="text-gray-300" id="step-1-text"></span>
+            </div>
+            <div id="step-2" class="scan-step">
+              <span class="text-gray-600 flex-shrink-0">►</span>
+              <span class="text-gray-300" id="step-2-text"></span>
+            </div>
+            <div id="step-3" class="scan-step">
+              <span class="text-gray-600 flex-shrink-0">►</span>
+              <span class="text-gray-300" id="step-3-text"></span>
+            </div>
+            <div id="step-4" class="scan-step">
+              <span class="text-gray-600 flex-shrink-0">►</span>
+              <span class="text-gray-300" id="step-4-text"></span>
+            </div>
+            <div id="step-5" class="scan-step">
+              <span class="neon-green flex-shrink-0">✓</span>
+              <span class="neon-green font-semibold" id="step-5-text"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ══════════════════════════════════════════════════════════════════════
+         RIGHT PANEL — Results + empty state (same column)
+    ══════════════════════════════════════════════════════════════════════════ -->
+    <div class="flex-1 flex flex-col gap-4 overflow-y-auto">
+
+      <!-- Empty state -->
+      <div id="empty-state" class="flex flex-col items-center justify-center flex-1 min-h-64">
+        <div class="w-20 h-20 rounded-full bg-gray-900/80 border border-gray-800 flex items-center justify-center mb-4">
+          <svg class="w-10 h-10 text-gray-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.4">
+            <path stroke-linecap="round" stroke-linejoin="round"
+              d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3
+                 m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.347.347
+                 a3.748 3.748 0 01-5.796 0l-.347-.347z"/>
+          </svg>
+        </div>
+        <p class="text-gray-500 font-semibold">Motor en Espera</p>
+        <p class="text-gray-700 text-sm mt-1 text-center">
+          Carga un ejemplo o pega una instrucción<br>y haz clic en <strong class="text-gray-500">Analizar con IA</strong>
+        </p>
+        <div class="mt-6 flex gap-6 text-xs text-gray-700">
+          <span>✓ Idoneidad Art.176</span>
+          <span>✓ Concentración Art.226</span>
+          <span>✓ Documentación Arts.87/195/210</span>
+        </div>
+      </div>
+
+      <!-- Results panel (hidden until analysis) -->
+      <div id="results-panel" style="display:none" class="flex flex-col gap-4">
+
+        <!-- Status banner -->
+        <div id="status-banner" class="dark-card rounded-xl border-2 p-5">
+          <div class="flex items-start justify-between gap-4">
+            <div class="flex-1 min-w-0">
+              <p class="text-xs font-mono text-gray-500 uppercase tracking-widest mb-1">
+                Dictamen de Auditoría — CNBV/CUCB 2024
+              </p>
+              <div id="status-title" class="text-3xl font-black tracking-tight"></div>
+              <p id="status-sub" class="text-gray-500 text-xs mt-1.5 leading-relaxed line-clamp-2"></p>
+            </div>
+            <div class="text-right flex-shrink-0">
+              <div id="confidence-val" class="text-4xl font-black tabular-nums"></div>
+              <div class="text-xs text-gray-600">confianza</div>
+            </div>
+          </div>
+          <div class="mt-3 bg-gray-900 rounded-full h-1.5 overflow-hidden">
+            <div id="confidence-bar" class="h-full rounded-full transition-all duration-1000" style="width:0%"></div>
+          </div>
+        </div>
+
+        <!-- Row: Gauge + Entities -->
+        <div class="flex gap-4">
+
+          <!-- Gauge -->
+          <div class="dark-card rounded-xl p-4 w-52 flex-shrink-0">
+            <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2 text-center">Riesgo Regulatorio</p>
+            <div class="relative">
+              <canvas id="gaugeChart" height="120"></canvas>
+              <div style="position:absolute;bottom:6px;left:0;right:0;text-align:center;pointer-events:none;">
+                <div id="gauge-score" class="text-2xl font-black text-white">—</div>
+                <div id="gauge-label" class="text-xs font-bold text-gray-500 mt-0.5">—</div>
+              </div>
+            </div>
+            <div class="flex justify-between text-xs mt-2 px-1">
+              <span class="text-emerald-500">Bajo</span>
+              <span class="text-amber-500">Medio</span>
+              <span class="text-red-400">Crítico</span>
+            </div>
+          </div>
+
+          <!-- Entities detected -->
+          <div class="dark-card rounded-xl p-4 flex-1">
+            <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Entidades Detectadas por IA</p>
+            <div id="entities-grid" class="grid grid-cols-2 gap-2">
+              <!-- Filled by JS -->
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Articles detected -->
+        <div class="dark-card rounded-xl p-4">
+          <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Artículos CNBV/CUCB Activados</p>
+          <div id="articles-list" class="flex flex-wrap gap-2">
+            <!-- Filled by JS -->
+          </div>
+        </div>
+
+        <!-- Infractions -->
+        <div class="dark-card rounded-xl p-4">
+          <div class="flex items-center justify-between mb-3">
+            <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Infracciones Identificadas</p>
+            <span id="infraction-count-badge" class="text-xs font-bold px-2 py-0.5 rounded"></span>
+          </div>
+          <div id="infractions-list" class="space-y-2">
+            <!-- Filled by JS -->
+          </div>
+        </div>
+
+        <!-- Certificate -->
+        <div id="cert-card" class="rounded-xl border-2 p-5 relative overflow-hidden"
+             style="background:linear-gradient(135deg,#0b1a2e 0%,#080f1e 100%)">
+          <div class="cert-watermark" id="cert-watermark">CNBV</div>
+          <div class="flex items-start justify-between gap-4 relative z-10">
+            <div class="flex-1 min-w-0">
+              <p class="text-gray-600 text-xs font-mono uppercase tracking-widest">
+                Certificado de Cumplimiento — GyC Contraloría AI
+              </p>
+              <div id="cert-status" class="text-xl font-black mt-1 leading-tight"></div>
+              <p class="text-gray-500 text-xs mt-2" id="cert-client"></p>
+              <p class="text-gray-600 text-xs" id="cert-instrument"></p>
+            </div>
+            <div class="text-right flex-shrink-0">
+              <div id="cert-seal"
+                class="w-16 h-16 rounded-full border-4 flex items-center justify-center">
+              </div>
+              <p class="text-gray-700 text-xs mt-1 font-mono" id="cert-id"></p>
+            </div>
+          </div>
+          <div class="mt-4 pt-3 border-t border-white/10 relative z-10">
+            <p class="text-gray-600 text-xs leading-relaxed" id="cert-excerpt"></p>
+          </div>
+          <div class="mt-3 flex items-center gap-3 relative z-10">
+            <div class="flex-1 h-px bg-white/8"></div>
+            <p class="text-gray-700 text-xs font-mono whitespace-nowrap">CNBV · CUCB 2024 · GyC Demo</p>
+            <div class="flex-1 h-px bg-white/8"></div>
+          </div>
+        </div>
+
+      </div><!-- /results-panel -->
+    </div><!-- /right column -->
+  </div><!-- /flex row -->
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// ── Pre-loaded examples ────────────────────────────────────────────────────
+const EXAMPLES = {
+  1: `LLAMADA DE ASESORIA — REGISTRO OFICIAL
+Fecha: 28/04/2026  |  Asesor: ADV-101  |  Duracion: 12 min
+
+Cliente: Ana Martinez Lopez  |  Perfil de riesgo: CONSERVADOR
+Portafolio actual estimado: $200,000 MXN
+
+Resumen: La cliente solicita comprar CETES a 28 dias por un monto de $25,000 pesos.
+La operacion representa el 12.5% de su portafolio; dentro del limite permitido.
+
+Documentacion revisada en expediente:
+- Riesgos: FIRMADA — documento en expediente 2024-001-A
+- Costos firmados por la cliente el 10/01/2026
+- Contrato de intermediacion vigente (No. CB-2024-0092)
+
+Instruccion de compra autorizada por asesor. Se generara orden en sistema BMV.`,
+
+  2: `CHAT INTERNO — ALERTA DE OPERACIONES / COMPLIANCE
+Timestamp: 2026-04-28 14:32:18  |  Canal: CRM Interno
+
+PROMOTOR: Necesito capturar una operacion urgente. La cliente tiene perfil
+conservadora y quiere comprar DERIVADOS (opciones sobre IPC) por $150,000 pesos.
+Dice que firmara los documentos despues de ejecutar la operacion.
+
+COMPLIANCE_BOT: ALERTA — Perfil conservador no apto para Derivados (Nivel 7/7).
+Perfil conservador admite maximo Nivel 3/7 (Fondos de deuda).
+
+PROMOTOR: El cliente insiste. Procedera con instruccion de compra de derivados.
+
+ESTADO DOCUMENTAL:
+- Sin firma de riesgos en expediente
+- Sin costos firmados
+- Sin prueba de conocimiento aplicada
+
+Monto de la operacion: $150,000 pesos`,
+
+  3: `INSTRUCCION DE INVERSION — SISTEMA CORE BANCARIO
+Folio: OP-2026-4892  |  Fecha: 28/04/2026 10:15:00
+
+DATOS DEL CLIENTE:
+Nombre: Miguel Fernandez Garcia
+Perfil de riesgo: MODERADO
+Portafolio administrado: $800,000 MXN
+
+INSTRUCCION:
+Operacion: Instruccion de compra
+Instrumento: ACCIONES de Grupo Mexico (BMV: GMEXICOB)
+Monto: $700,000 pesos
+Asesor: ADV-205
+
+DOCUMENTACION:
+- Riesgos: FIRMADA — consta en expediente del 15/01/2026
+
+NOTA: El cliente desea concentrar la mayor parte de su portafolio en acciones
+de una sola emisora. Se le advirtio del riesgo de concentracion pero insiste.
+Se documenta la observacion del asesor.`
+};
+
+function loadExample(n) {
+  document.getElementById('transcript-input').value = EXAMPLES[n];
+  document.getElementById('transcript-input').focus();
+}
+
+// ── Gauge (Chart.js doughnut semi-circle) ──────────────────────────────────
+let gaugeChart = null;
+
+function renderGauge(score) {
+  const color = score <= 30 ? '#00ff88' : score <= 60 ? '#f59e0b' : score <= 80 ? '#f97316' : '#ff2244';
+  const ctx = document.getElementById('gaugeChart').getContext('2d');
+  if (gaugeChart) gaugeChart.destroy();
+  gaugeChart = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      datasets: [{
+        data: [score, 100 - score],
+        backgroundColor: [color, 'rgba(6,8,15,0.9)'],
+        borderWidth: 0,
+      }]
+    },
+    options: {
+      circumference: 180,
+      rotation: -90,
+      cutout: '72%',
+      plugins: { legend: { display: false }, tooltip: { enabled: false } },
+      animation: { duration: 1400, easing: 'easeOutQuart' },
+    }
+  });
+
+  document.getElementById('gauge-score').textContent = score;
+  const labels  = ['RIESGO BAJO', 'RIESGO MEDIO', 'RIESGO ALTO', 'RIESGO CRÍTICO'];
+  const classes = ['neon-green', 'neon-amber', 'neon-orange', 'neon-red'];
+  const idx = score <= 30 ? 0 : score <= 60 ? 1 : score <= 80 ? 2 : 3;
+  const scoreEl = document.getElementById('gauge-score');
+  const labelEl = document.getElementById('gauge-label');
+  scoreEl.className = `text-2xl font-black ${classes[idx]}`;
+  labelEl.textContent = labels[idx];
+  labelEl.style.color = ['#00ff88','#f59e0b','#f97316','#ff2244'][idx];
+}
+
+// ── Scan animation ─────────────────────────────────────────────────────────
+const SCAN_MSGS = [
+  'Tokenizando texto e identificando entidades financieras...',
+  'Analizando contra Circular Única de Casas de Bolsa (CUCB-2024)...',
+  'Verificando perfil del cliente y documentación requerida...',
+  'Consultando simulador de precios de mercado (GBM)...',
+  'Generando Dictamen de Auditoría CNBV...',
+];
+
+function startScan() {
+  const terminal = document.getElementById('scan-terminal');
+  terminal.classList.remove('hidden');
+  // Reset all steps
+  for (let i = 0; i <= 5; i++) {
+    const el = document.getElementById(`step-${i}`);
+    if (el) el.classList.remove('active');
+    const txt = document.getElementById(`step-${i}-text`);
+    if (txt) txt.textContent = '';
+  }
+  document.getElementById('step-0').classList.add('active');
+  SCAN_MSGS.forEach((msg, i) => {
+    setTimeout(() => {
+      document.getElementById(`step-${i + 1}-text`).textContent = msg;
+      document.getElementById(`step-${i + 1}`).classList.add('active');
+    }, (i + 1) * 720);
+  });
+}
+
+// ── Main analysis orchestrator ─────────────────────────────────────────────
+async function runAnalysis() {
+  const text = document.getElementById('transcript-input').value.trim();
+  if (!text) {
+    alert('Por favor pega una instrucción o carga un ejemplo primero.');
+    return;
+  }
+
+  const btn = document.getElementById('analyze-btn');
+  btn.disabled = true;
+  btn.innerHTML = `
+    <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+      <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+    </svg>
+    Analizando...`;
+
+  // Hide old results
+  document.getElementById('results-panel').style.display = 'none';
+  document.getElementById('empty-state').style.display = 'flex';
+  startScan();
+
+  try {
+    const [data] = await Promise.all([
+      fetch('/api/testing/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      }).then(r => r.json()),
+      new Promise(res => setTimeout(res, 4400)),
+    ]);
+
+    const step5txt = document.getElementById('step-5-text');
+    if (step5txt) {
+      const d = data.dictamen || {};
+      step5txt.textContent =
+        `Dictamen ${d.dictamen_id || ''}: ${d.status || 'OK'} — ` +
+        `${d.violations_count || 0} infracción(es) | confianza ${d.confidence || 0}%`;
+      document.getElementById('step-5').classList.add('active');
+    }
+
+    await new Promise(res => setTimeout(res, 500));
+    renderResults(data);
+
+  } catch (err) {
+    console.error(err);
+    alert('Error al conectar con el servidor. ¿Está corriendo python run.py?');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = `
+      <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round"
+          d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3
+             m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.347.347
+             a3.748 3.748 0 01-5.796 0l-.347-.347z"/>
+      </svg>
+      Analizar con IA`;
+  }
+}
+
+// ── Render results ─────────────────────────────────────────────────────────
+const INSTR_RISK = { CETES:1, BONOS:2, FONDOS:3, EUROBONOS:4, FIBRA:5, ACCIONES:6, DERIVADOS:7 };
+
+function renderResults(data) {
+  const { dictamen, risk_score, entities_detected: ed, client_matched: cm } = data;
+  const status = dictamen.status;
+  const cumple = status === 'CUMPLE';
+  const obs    = status === 'CUMPLE_CON_OBSERVACIONES';
+
+  const neonClass   = cumple ? 'neon-green' : obs ? 'neon-amber' : 'neon-red';
+  const borderClass = cumple ? 'neon-border-green' : obs ? 'neon-border-amber' : 'neon-border-red';
+  const pulseClass  = cumple ? 'pulse-green' : obs ? 'pulse-amber' : 'pulse-red';
+  const mainColor   = cumple ? '#00ff88' : obs ? '#ffaa00' : '#ff2244';
+
+  // ── Status banner ──
+  const banner = document.getElementById('status-banner');
+  banner.className = `dark-card rounded-xl border-2 p-5 ${borderClass} ${pulseClass}`;
+  document.getElementById('status-title').innerHTML =
+    `<span class="${neonClass}">${status.replace('_', ' ')}</span>`;
+  document.getElementById('status-sub').textContent =
+    (dictamen.texto_dictamen || '').substring(0, 180) + '…';
+  const conf = Math.round(dictamen.confidence);
+  document.getElementById('confidence-val').innerHTML =
+    `<span class="${neonClass}">${conf}%</span>`;
+  const bar = document.getElementById('confidence-bar');
+  bar.style.width  = conf + '%';
+  bar.style.background = mainColor;
+
+  // ── Gauge ──
+  renderGauge(risk_score);
+
+  // ── Entities grid ──
+  const riskLevel = INSTR_RISK[ed.instrumento] || '?';
+  const docRow = (label, ok) =>
+    `<span class="text-xs px-2 py-0.5 rounded ${ok
+      ? 'bg-emerald-900/40 text-emerald-400'
+      : 'bg-red-900/40 text-red-400'}">${ok ? '✓' : '✗'} ${label}</span>`;
+
+  document.getElementById('entities-grid').innerHTML = `
+    <div class="dark-inner rounded-lg p-2.5">
+      <div class="text-gray-500 text-xs mb-0.5">Instrumento</div>
+      <div class="text-white font-bold text-sm">${ed.instrumento}
+        <span class="text-gray-600 font-normal text-xs">Nivel ${riskLevel}/7</span>
+      </div>
+    </div>
+    <div class="dark-inner rounded-lg p-2.5">
+      <div class="text-gray-500 text-xs mb-0.5">Perfil detectado</div>
+      <div class="text-white font-semibold text-sm capitalize">${ed.perfil}</div>
+    </div>
+    <div class="dark-inner rounded-lg p-2.5">
+      <div class="text-gray-500 text-xs mb-0.5">Operación</div>
+      <div class="text-white font-semibold text-sm">${ed.operacion}</div>
+    </div>
+    <div class="dark-inner rounded-lg p-2.5">
+      <div class="text-gray-500 text-xs mb-0.5">Monto</div>
+      <div class="text-white font-semibold text-sm">${fmtMXN(ed.monto)}</div>
+    </div>
+    <div class="dark-inner rounded-lg p-2.5">
+      <div class="text-gray-500 text-xs mb-0.5">Cliente simulado</div>
+      <div class="text-white font-semibold text-xs">${cm.name}</div>
+    </div>
+    <div class="dark-inner rounded-lg p-2.5">
+      <div class="text-gray-500 text-xs mb-1.5">Documentación</div>
+      <div class="flex flex-wrap gap-1">
+        ${docRow('Riesgos', ed.docs.riesgos)}
+        ${docRow('Costos', ed.docs.costos)}
+        ${docRow('Conocim.', ed.docs.conocimiento)}
+      </div>
+    </div>`;
+
+  // ── Articles ──
+  const checks = dictamen.checks || [];
+  const infrByArt = {};
+  (dictamen.infractions || []).forEach(i => { infrByArt[i.articulo] = i.severidad; });
+
+  const artHtml = checks.map(ch => {
+    const ok   = ch.resultado === 'CUMPLE';
+    const warn = ch.resultado === 'ADVERTENCIA';
+    const sev  = infrByArt[ch.articulo];
+    let cls = 'art-ok';
+    if (warn) cls = 'art-advertencia';
+    else if (!ok) cls = sev === 'grave' ? 'art-grave' : 'art-moderada';
+    const icon = ok ? '✓' : warn ? '⚑' : '✗';
+    return `<span class="article-badge inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold font-mono ${cls}">${icon} ${ch.articulo}</span>`;
+  }).join('');
+  document.getElementById('articles-list').innerHTML =
+    artHtml || '<span class="text-gray-600 text-sm">Sin artículos detectados</span>';
+
+  // ── Infractions ──
+  const infractions = dictamen.infractions || [];
+  const badge = document.getElementById('infraction-count-badge');
+  if (infractions.length === 0) {
+    badge.textContent = '0 infracciones';
+    badge.className = 'text-xs font-bold px-2 py-0.5 rounded bg-emerald-900/50 text-emerald-400';
+    document.getElementById('infractions-list').innerHTML = `
+      <div class="flex items-center gap-3 p-3 rounded-lg bg-emerald-950/30 border border-emerald-800/30">
+        <span class="neon-green text-xl">✓</span>
+        <span class="text-emerald-400 font-semibold text-sm">Sin infracciones — Operación en cumplimiento CUCB</span>
+      </div>`;
+  } else {
+    badge.textContent = `${infractions.length} infracción${infractions.length > 1 ? 'es' : ''}`;
+    badge.className = 'text-xs font-bold px-2 py-0.5 rounded bg-red-900/50 text-red-400';
+    document.getElementById('infractions-list').innerHTML = infractions.map(inf => {
+      const sc = inf.severidad === 'grave'
+        ? 'border-red-700/60 bg-red-950/25 text-red-400'
+        : inf.severidad === 'moderada'
+          ? 'border-amber-700/60 bg-amber-950/25 text-amber-400'
+          : 'border-blue-700/60 bg-blue-950/25 text-blue-400';
+      return `
+        <div class="rounded-lg border p-3 ${sc}">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="font-mono text-xs font-black">${inf.codigo}</span>
+            <span class="text-xs font-bold uppercase tracking-wider">${inf.severidad}</span>
+          </div>
+          <p class="text-white text-sm font-semibold leading-snug">${inf.descripcion}</p>
+          <p class="text-gray-500 text-xs mt-1.5">${inf.articulo} — ${inf.consecuencia}</p>
+          <p class="text-gray-600 text-xs mt-1 italic">Corrección: ${inf.correccion}</p>
+        </div>`;
+    }).join('');
+  }
+
+  // ── Certificate ──
+  const certCard = document.getElementById('cert-card');
+  certCard.style.borderColor = mainColor;
+  certCard.style.boxShadow   = `0 0 32px ${mainColor}26`;
+  document.getElementById('cert-watermark').textContent = cumple ? 'CUMPLE' : obs ? 'OBSERVACIONES' : 'INCUMPLE';
+
+  const certLabel = cumple
+    ? '✓ CERTIFICA CUMPLIMIENTO NORMATIVO'
+    : obs
+      ? '⚑ CUMPLE CON OBSERVACIONES'
+      : '✗ DICTAMEN DE INCUMPLIMIENTO';
+  document.getElementById('cert-status').innerHTML =
+    `<span style="color:${mainColor};text-shadow:0 0 10px ${mainColor}88">${certLabel}</span>`;
+
+  document.getElementById('cert-client').textContent =
+    `Cliente: ${cm.name} (${cm.risk_profile.toUpperCase()}) · Portafolio: ${fmtMXN(cm.portfolio_value)}`;
+  document.getElementById('cert-instrument').textContent =
+    `Instrumento: ${ed.instrumento} (Nivel ${INSTR_RISK[ed.instrumento] || '?'}/7) · Monto: ${fmtMXN(ed.monto)} · ${ed.operacion}`;
+  document.getElementById('cert-id').textContent = dictamen.dictamen_id || '';
+  document.getElementById('cert-excerpt').textContent =
+    (dictamen.texto_dictamen || '').substring(0, 220) + '…';
+
+  const seal = document.getElementById('cert-seal');
+  seal.style.borderColor = mainColor;
+  seal.innerHTML = cumple
+    ? `<div class="text-center" style="color:${mainColor}"><div class="text-3xl leading-none">✓</div><div style="font-size:9px;font-weight:900;margin-top:2px">CUMPLE</div></div>`
+    : obs
+      ? `<div class="text-center" style="color:${mainColor}"><div class="text-3xl leading-none">⚑</div><div style="font-size:9px;font-weight:900;margin-top:2px">OBS.</div></div>`
+      : `<div class="text-center" style="color:${mainColor}"><div class="text-3xl leading-none">✗</div><div style="font-size:9px;font-weight:900;margin-top:2px">INCUMPLE</div></div>`;
+
+  // ── Show results ──
+  document.getElementById('empty-state').style.display = 'none';
+  document.getElementById('results-panel').style.display = 'flex';
+  document.getElementById('results-panel').style.flexDirection = 'column';
+}
+</script>
+{% endblock %}

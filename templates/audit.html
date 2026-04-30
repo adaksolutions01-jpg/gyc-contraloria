@@ -1,0 +1,421 @@
+{% extends "base.html" %}
+{% block title %}Auditoría de Estrategia — GyC Contraloría AI{% endblock %}
+{% block page_title %}Módulo de Auditoría de Estrategia{% endblock %}
+{% block page_subtitle %}StrategyAuditorAgent v1.2 · CUCB Arts. 226–228 · AMIB Mejores Prácticas{% endblock %}
+
+{% block content %}
+<div class="grid grid-cols-1 xl:grid-cols-5 gap-5">
+
+  <!-- ── Panel Izquierdo: Formulario ───────────────────────────────────────── -->
+  <div class="xl:col-span-2 space-y-5">
+
+    <!-- Precio de mercado actual -->
+    <div class="card">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-sm font-bold text-gray-900">Precio de Mercado Simulado</h2>
+        <button onclick="fetchMarketPrice()" class="text-xs text-brand-700 hover:text-brand-900 font-semibold">↻ Actualizar</button>
+      </div>
+      <div class="flex items-center gap-3 mb-4">
+        <select id="mkt-instrument" onchange="fetchMarketPrice()" class="input flex-1">
+          <option value="CETES">CETES</option>
+          <option value="BONOS">BONOS</option>
+          <option value="ACCIONES" selected>ACCIONES</option>
+          <option value="FIBRA">FIBRA</option>
+          <option value="DERIVADOS">DERIVADOS</option>
+          <option value="FONDOS">FONDOS</option>
+          <option value="EUROBONOS">EUROBONOS</option>
+        </select>
+      </div>
+      <div class="bg-gray-50 rounded-lg p-3 text-center">
+        <p class="text-xs text-gray-500 mb-1">Precio actual (GBM simulado)</p>
+        <p id="mkt-price" class="text-2xl font-extrabold text-gray-900 font-mono">—</p>
+        <p class="text-xs text-gray-400 mt-1">Referencia para validación de desvío ≤ 5%</p>
+      </div>
+      <canvas id="chart-price" height="90" class="mt-4"></canvas>
+    </div>
+
+    <!-- Formulario de estrategia -->
+    <div class="card">
+      <h2 class="text-sm font-bold text-gray-900 mb-4">Cargar Estrategia de Inversión</h2>
+      <form id="audit-form" class="space-y-4">
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="label">ID Estrategia</label>
+            <input type="text" id="f-id" value="STR-2024-001" class="input" />
+          </div>
+          <div>
+            <label class="label">Operación</label>
+            <select id="f-op" class="input">
+              <option value="COMPRA">COMPRA</option>
+              <option value="VENTA">VENTA</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="label">Nombre de la Estrategia</label>
+          <input type="text" id="f-name" value="Estrategia de Posicionamiento en Renta Variable" class="input" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="label">Instrumento</label>
+            <select id="f-instr" class="input" onchange="syncInstrument()">
+              <option value="CETES">CETES</option>
+              <option value="BONOS">BONOS</option>
+              <option value="ACCIONES" selected>ACCIONES</option>
+              <option value="FIBRA">FIBRA</option>
+              <option value="DERIVADOS">DERIVADOS</option>
+              <option value="FONDOS">FONDOS</option>
+              <option value="EUROBONOS">EUROBONOS</option>
+            </select>
+          </div>
+          <div>
+            <label class="label">Perfil Objetivo</label>
+            <select id="f-profile" class="input">
+              <option value="conservador">Conservador</option>
+              <option value="moderado" selected>Moderado</option>
+              <option value="agresivo">Agresivo</option>
+              <option value="muy_agresivo">Muy Agresivo</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="label">Precio Entrada ($)</label>
+            <input type="number" id="f-entry" step="0.0001" value="185.40" class="input" />
+          </div>
+          <div>
+            <label class="label">Stop-Loss ($)</label>
+            <input type="number" id="f-sl" step="0.0001" value="174.00" class="input" />
+          </div>
+          <div>
+            <label class="label">Take-Profit ($)</label>
+            <input type="number" id="f-tp" step="0.0001" value="210.00" class="input" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="label">Concentración (%)</label>
+            <input type="number" id="f-alloc" value="35" min="1" max="100" class="input" />
+          </div>
+          <div>
+            <label class="label">Horizonte (días)</label>
+            <input type="number" id="f-horizon" value="90" min="1" class="input" />
+          </div>
+        </div>
+
+        <div>
+          <label class="label">Fundamento / Racional</label>
+          <textarea id="f-rationale" rows="2" class="input resize-none"
+            placeholder="Describe el fundamento de la estrategia...">Posicionamiento en renta variable doméstica ante expectativa de baja en tasas Banxico.</textarea>
+        </div>
+
+        <button type="submit" id="btn-audit" class="btn-primary w-full justify-center">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+          Ejecutar Auditoría
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ── Panel Derecho: Resultados ─────────────────────────────────────────── -->
+  <div class="xl:col-span-3 space-y-5">
+
+    <!-- Estado vacío -->
+    <div id="result-empty" class="card flex flex-col items-center justify-center py-16 text-center">
+      <div class="w-16 h-16 rounded-full bg-gray-100 flex items-center justify-center mb-4">
+        <svg class="w-8 h-8 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+          <path stroke-linecap="round" stroke-linejoin="round"
+            d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0
+               012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+        </svg>
+      </div>
+      <p class="text-sm font-semibold text-gray-400">Cargue una estrategia para iniciar la auditoría</p>
+      <p class="text-xs text-gray-300 mt-1">El agente generará un dictamen de cumplimiento</p>
+    </div>
+
+    <!-- Resultado de auditoría -->
+    <div id="result-panel" class="hidden space-y-4">
+
+      <!-- Header de resultado -->
+      <div id="result-header" class="card">
+        <div class="flex items-start justify-between">
+          <div>
+            <div class="flex items-center gap-3 mb-2">
+              <span id="result-badge" class="text-base font-extrabold"></span>
+              <span id="result-agent" class="text-xs text-gray-400 font-mono"></span>
+            </div>
+            <p id="result-strategy-name" class="text-lg font-bold text-gray-900"></p>
+            <p id="result-meta" class="text-xs text-gray-500 mt-1"></p>
+          </div>
+          <div class="text-right">
+            <p class="text-xs text-gray-400 mb-1">Confianza del Agente</p>
+            <p id="result-confidence" class="text-2xl font-extrabold text-gray-900"></p>
+            <div class="w-24 bg-gray-100 rounded-full h-1.5 mt-1 ml-auto">
+              <div id="result-confidence-bar" class="h-1.5 rounded-full bg-brand-700"></div>
+            </div>
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-3 mt-4 pt-4 border-t border-gray-100">
+          <div class="text-center">
+            <p class="text-xs text-gray-400">Precio Mercado</p>
+            <p id="result-mkt" class="text-sm font-bold text-gray-900 font-mono mt-0.5"></p>
+          </div>
+          <div class="text-center border-x border-gray-100">
+            <p class="text-xs text-gray-400">Desvío</p>
+            <p id="result-dev" class="text-sm font-bold mt-0.5"></p>
+          </div>
+          <div class="text-center">
+            <p class="text-xs text-gray-400">Relación R/B</p>
+            <p id="result-rr" class="text-sm font-bold text-gray-900 mt-0.5"></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Violaciones -->
+      <div id="violations-panel" class="card hidden">
+        <h3 class="text-sm font-bold text-brand-800 mb-3 flex items-center gap-2">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round"
+              d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732
+                 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+          </svg>
+          Irregularidades Detectadas
+        </h3>
+        <ul id="violations-list" class="space-y-2"></ul>
+      </div>
+
+      <!-- Observaciones positivas -->
+      <div id="obs-panel" class="card hidden">
+        <h3 class="text-sm font-bold text-emerald-700 mb-3 flex items-center gap-2">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+          Verificaciones Conformes
+        </h3>
+        <ul id="obs-list" class="space-y-1.5"></ul>
+      </div>
+
+      <!-- Panel CUCB — Verificaciones 1-7 -->
+      <div id="cucb-panel" class="card hidden">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm font-bold text-gray-900 flex items-center gap-2">
+            <span class="text-xs bg-brand-800 text-white px-2 py-0.5 rounded font-mono">CUCB</span>
+            Verificaciones Normativas — <code class="text-xs bg-gray-100 px-1 rounded">check_compliance_cucb()</code>
+          </h3>
+          <span id="cucb-status-badge"></span>
+        </div>
+        <div id="cucb-checks-list" class="space-y-2 mb-3"></div>
+        <div id="cucb-infractions" class="hidden mt-3 pt-3 border-t border-gray-100">
+          <p class="text-xs font-bold text-brand-700 uppercase tracking-wider mb-2">Infracciones CUCB</p>
+          <div id="cucb-infractions-list" class="space-y-2"></div>
+        </div>
+      </div>
+
+      <!-- Dictamen legal unificado -->
+      <div class="card bg-gray-50">
+        <h3 class="text-xs font-bold text-gray-500 uppercase tracking-widest mb-2">Dictamen Jurídico Automatizado — Unificado</h3>
+        <p id="result-dictamen" class="text-sm text-gray-700 leading-relaxed italic"></p>
+        <div class="mt-3 pt-3 border-t border-gray-200">
+          <p class="text-xs text-gray-400 font-semibold mb-1">Referencias legales</p>
+          <ul id="legal-refs" class="space-y-0.5"></ul>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let priceChart = null;
+
+async function fetchMarketPrice() {
+  const instr = document.getElementById('mkt-instrument').value;
+  const res = await fetch(`/api/audit/market-price?instrument=${instr}`);
+  const d = await res.json();
+
+  document.getElementById('mkt-price').textContent =
+    '$' + d.current_price.toLocaleString('es-MX', { minimumFractionDigits: 4 });
+
+  // Chart
+  const ctx = document.getElementById('chart-price').getContext('2d');
+  if (priceChart) priceChart.destroy();
+  priceChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: d.history.map(h => 'D' + h.day),
+      datasets: [{
+        data: d.history.map(h => h.price),
+        borderColor: '#831818',
+        backgroundColor: 'rgba(131,24,24,0.06)',
+        borderWidth: 1.8,
+        tension: 0.3,
+        fill: true,
+        pointRadius: 0,
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { ticks: { font: { size: 10 }, callback: v => '$' + v.toFixed(2) }, grid: { color: 'rgba(0,0,0,0.04)' } },
+        x: { ticks: { font: { size: 9 }, maxTicksLimit: 6 }, grid: { display: false } }
+      }
+    }
+  });
+}
+
+function syncInstrument() {
+  document.getElementById('mkt-instrument').value = document.getElementById('f-instr').value;
+  fetchMarketPrice();
+}
+
+document.getElementById('audit-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const btn = document.getElementById('btn-audit');
+  btn.disabled = true;
+  btn.innerHTML = '<svg class="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5M20 20v-5h-5M4 9a9 9 0 0115 0M20 15a9 9 0 01-15 0"/></svg> Procesando...';
+
+  const payload = {
+    strategy_id: document.getElementById('f-id').value,
+    name: document.getElementById('f-name').value,
+    instrument: document.getElementById('f-instr').value,
+    operation: document.getElementById('f-op').value,
+    entry_price: parseFloat(document.getElementById('f-entry').value),
+    stop_loss: parseFloat(document.getElementById('f-sl').value),
+    take_profit: parseFloat(document.getElementById('f-tp').value),
+    allocation_pct: parseFloat(document.getElementById('f-alloc').value),
+    risk_profile_target: document.getElementById('f-profile').value,
+    horizon_days: parseInt(document.getElementById('f-horizon').value),
+    rationale: document.getElementById('f-rationale').value,
+  };
+
+  const res = await fetch('/api/audit/strategy', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const d = await res.json();
+
+  btn.disabled = false;
+  btn.innerHTML = '<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg> Ejecutar Auditoría';
+
+  renderResult(d);
+});
+
+function renderResult(d) {
+  document.getElementById('result-empty').classList.add('hidden');
+  document.getElementById('result-panel').classList.remove('hidden');
+
+  const ok = d.status === 'CUMPLE';
+  document.getElementById('result-badge').innerHTML = ok
+    ? '<span class="badge-cumple text-sm px-3 py-1">✓ CUMPLE</span>'
+    : '<span class="badge-nocumple text-sm px-3 py-1">✗ NO CUMPLE</span>';
+
+  document.getElementById('result-agent').textContent = d.agent + ' · ' + d.audit_id;
+  document.getElementById('result-strategy-name').textContent = d.strategy_name;
+  document.getElementById('result-meta').textContent =
+    `${d.instrument} · ${d.operation} · ${d.timestamp}`;
+  document.getElementById('result-confidence').textContent = d.confidence + '%';
+  document.getElementById('result-confidence-bar').style.width = d.confidence + '%';
+
+  document.getElementById('result-mkt').textContent =
+    '$' + d.market_price_reference.toLocaleString('es-MX', { minimumFractionDigits: 4 });
+
+  const devEl = document.getElementById('result-dev');
+  devEl.textContent = d.price_deviation_pct + '%';
+  devEl.className = 'text-sm font-bold mt-0.5 ' + (d.price_deviation_pct > 5 ? 'text-brand-700' : 'text-emerald-600');
+
+  document.getElementById('result-rr').textContent = d.rr_ratio + 'x';
+
+  // Violaciones
+  if (d.violations && d.violations.length > 0) {
+    document.getElementById('violations-panel').classList.remove('hidden');
+    document.getElementById('violations-list').innerHTML = d.violations.map(v =>
+      `<li class="flex gap-2 text-sm text-gray-700 bg-red-50 rounded-lg px-3 py-2">
+        <span class="text-brand-700 mt-0.5 flex-shrink-0">●</span>
+        <span>${v}</span>
+      </li>`
+    ).join('');
+  } else {
+    document.getElementById('violations-panel').classList.add('hidden');
+  }
+
+  // Observaciones
+  if (d.observations && d.observations.length > 0) {
+    document.getElementById('obs-panel').classList.remove('hidden');
+    document.getElementById('obs-list').innerHTML = d.observations.map(o =>
+      `<li class="flex gap-2 text-sm text-gray-600">
+        <span class="text-emerald-500 mt-0.5 flex-shrink-0">✓</span>
+        <span>${o}</span>
+      </li>`
+    ).join('');
+  } else {
+    document.getElementById('obs-panel').classList.add('hidden');
+  }
+
+  document.getElementById('result-dictamen').textContent = d.dictamen;
+  document.getElementById('legal-refs').innerHTML = d.legal_references.map(r =>
+    `<li class="text-xs text-gray-400">· ${r}</li>`
+  ).join('');
+
+  // ── Panel CUCB ──────────────────────────────────────────────────────────
+  const cucb = d.cucb_dictamen;
+  if (cucb) {
+    document.getElementById('cucb-panel').classList.remove('hidden');
+
+    const statusMap = {
+      CUMPLE:                   '<span class="badge-cumple">CUMPLE</span>',
+      NO_CUMPLE:                '<span class="badge-nocumple">NO CUMPLE</span>',
+      CUMPLE_CON_OBSERVACIONES: '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-yellow-100 text-yellow-800">⚠ OBS.</span>',
+    };
+    document.getElementById('cucb-status-badge').innerHTML = statusMap[cucb.status] || '';
+
+    const chkIcon  = { CUMPLE: '✓', NO_CUMPLE: '✗', ADVERTENCIA: '⚠' };
+    const chkStyle = {
+      CUMPLE:      'border-l-emerald-400 bg-emerald-50',
+      NO_CUMPLE:   'border-l-red-600 bg-red-50',
+      ADVERTENCIA: 'border-l-yellow-400 bg-yellow-50',
+    };
+    document.getElementById('cucb-checks-list').innerHTML = (cucb.checks || []).map(c => `
+      <div class="border-l-4 ${chkStyle[c.resultado] || ''} rounded-r px-3 py-2">
+        <div class="flex items-start justify-between gap-2">
+          <p class="text-xs font-bold text-gray-800">${chkIcon[c.resultado] || ''} ${c.nombre}</p>
+          <span class="text-xs font-mono text-gray-400 flex-shrink-0">${c.articulo}</span>
+        </div>
+        <p class="text-xs text-gray-600 mt-0.5">${c.detalle}</p>
+      </div>
+    `).join('');
+
+    const infractions = cucb.infractions || [];
+    if (infractions.length > 0) {
+      document.getElementById('cucb-infractions').classList.remove('hidden');
+      document.getElementById('cucb-infractions-list').innerHTML = infractions.map(inf => `
+        <div class="rounded p-3 bg-red-50 border border-red-200">
+          <div class="flex items-center gap-2 mb-1">
+            <span class="text-xs font-mono font-bold text-gray-600">${inf.codigo}</span>
+            <span class="text-xs font-bold text-brand-800">${inf.articulo}</span>
+            <span class="badge-${inf.severidad === 'grave' ? 'alta' : 'media'} ml-auto">${inf.severidad.toUpperCase()}</span>
+          </div>
+          <p class="text-xs text-gray-700 mb-1">${inf.descripcion}</p>
+          <p class="text-xs text-emerald-700 font-semibold">Corrección: <span class="font-normal text-gray-600">${inf.correccion}</span></p>
+        </div>
+      `).join('');
+    } else {
+      document.getElementById('cucb-infractions').classList.add('hidden');
+    }
+  }
+}
+
+// Carga inicial
+fetchMarketPrice();
+</script>
+{% endblock %}
